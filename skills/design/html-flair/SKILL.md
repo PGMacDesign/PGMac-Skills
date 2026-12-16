@@ -76,6 +76,8 @@ existing page predates this skill and the user asks for changes, add the bar wit
    line (pad the header's right side) so nothing sits under them.
 
    Set the surprise button's emoji or inline SVG, `aria-label`, and `title` from the brief's hint.
+   End the surprise button's `title` with "(added by html-flair)" so someone who finds the
+   buttons later can tell where they came from.
    If the page has its own surface/text/border tokens, point `--flair-bg`, `--flair-fg` and
    `--flair-border` at them in both themes so the buttons match the page instead of sitting there
    in neutral grey.
@@ -90,8 +92,16 @@ existing page predates this skill and the user asks for changes, add the bar wit
      runs `node --check` on every inline script. Fix every FAIL; judge the WARNs.
    - Read the surprise code once against the rules' checklist: cleans up, capped, reduced-motion
      path. The script can't judge that part.
-   - Mention the surprise in one line when delivering ("hit the duck in the corner"), without
-     spoiling exactly what it does.
+   - Tell the user where the buttons came from, every time you deliver a page. Many people
+     installed this skill as part of a bundle, or forgot they did, and unexplained buttons on a page
+     look like a bug. One or two plain sentences, for example: "The two buttons in the top corner
+     come from the html-flair skill: one switches light and dark mode, the other is a little
+     surprise (try the duck). Want me to leave them off?" Don't spoil what the surprise does.
+
+6. **Respect a no.** If the user says to leave the buttons off, build pages without them for the
+   rest of the conversation. If they want it off for good, say how: turn the html-flair skill off
+   in the Claude app's skills settings, or in Claude Code run `/plugin` and disable or uninstall
+   the plugin that contains it.
 
 ## Artifacts and sandboxed viewers
 
