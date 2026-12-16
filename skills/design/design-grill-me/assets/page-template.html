@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+{{HEAD}}
+<!--
+  Scaffold for mood-tile, finalist and variant pages. scripts/build_page.py fills the TITLE, HEAD,
+  INTRO, CHROME and CONTENT slots; see that script for the fragment format.
+
+  Each design sits on a fixed-size canvas (default 1200x760, set data-w/data-h on the stage for a
+  phone frame or anything else) and is scaled to the stage width, so absolute positions inside a
+  canvas never reflow. That keeps a tile looking like a real screen at any window size.
+-->
+<style>
+  :root { --bg: #f4f4f1; --fg: #18181b; --muted: #5d5d66; --card: #ffffff; --border: #e2e2de; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #131315; --fg: #f2f2f3; --muted: #a3a3ad; --card: #1d1d20; --border: #303036; }
+  }
+  :root[data-theme="dark"] { --bg: #131315; --fg: #f2f2f3; --muted: #a3a3ad; --card: #1d1d20; --border: #303036; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { position: relative; max-width: 1240px; margin: 0 auto; padding: 32px 16px 72px; }
+  .intro { padding-right: 64px; }
+  .intro h1 { font-size: 26px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+  .intro p { margin: 6px 0 0; color: var(--muted); font-size: 15px; line-height: 1.5; max-width: 860px; }
+
+  /* Two columns of tiles for the direction round; drop .grid for full-width finalists/variants. */
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; margin-top: 28px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  .item { margin-top: 32px; }
+  .grid .item { margin-top: 0; }
+  .head { display: flex; gap: 12px; align-items: baseline; }
+  .head .key { font-size: 30px; font-weight: 600; line-height: 1; }
+  .head h2 { margin: 0; font-size: 18px; font-weight: 600; }
+  .head p { margin: 3px 0 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+  .screen { margin-top: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .sbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; font-size: 13px; color: var(--muted); }
+  .sbar b { color: var(--fg); font-weight: 600; }
+  .replay { flex-shrink: 0; font: 500 13px system-ui, sans-serif; color: var(--fg); background: transparent; border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+  .replay:hover, .replay:focus-visible { border-color: var(--fg); }
+  .stage { position: relative; width: 100%; overflow: hidden; }
+  .stage.phone { max-width: 360px; margin: 0 auto; }
+  .canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; overflow: hidden; }
+  .recipe { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--muted); }
+  .recipe .sw { display: inline-flex; align-items: center; gap: 5px; font-family: ui-monospace, Menlo, monospace; }
+  .recipe .sw i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--border); display: inline-block; }
+
+  /* CSS animations in fragments (twinkles, slow spins) also stop under reduced motion. Near-zero
+     duration instead of animation:none so fill-mode end states still land. */
+  @media (prefers-reduced-motion: reduce) {
+    .canvas, .canvas * { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+  }
+
+  .theme-toggle { position: absolute; top: 28px; right: 16px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border); background: var(--card); color: var(--fg); font-size: 17px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="wrap">
+{{CHROME}}
+<header class="intro">
+{{INTRO}}
+</header>
+{{CONTENT}}
+</div>
+<script>
+(function () {
+  var stages = [].slice.call(document.querySelectorAll('.stage'));
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var running = new Map();
+
+  stages.forEach(function (s) {
+    var w = +s.dataset.w || 1200, h = +s.dataset.h || 760, c = s.firstElementChild;
+    s.style.aspectRatio = w + ' / ' + h;
+    c.style.width = w + 'px'; c.style.height = h + 'px';
+  });
+  function fit() {
+    stages.forEach(function (s) { s.firstElementChild.style.transform = 'scale(' + (s.clientWidth / (+s.dataset.w || 1200)) + ')'; });
+  }
+  if (window.ResizeObserver) { var ro = new ResizeObserver(fit); stages.forEach(function (s) { ro.observe(s); }); }
+  window.addEventListener('resize', fit); fit();
+
+  // Every play function returns its Animation objects so Replay can cancel a run mid-flight, and
+  // reduced-motion can jump straight to the end state. That only works if each animation uses
+  // fill: 'both' and its last keyframe is the finished design.
+  function play(s) {
+    var fn = (window.PLAYS || {})[s.dataset.play];
+    if (!fn) return;
+    (running.get(s) || []).forEach(function (a) { a.cancel(); });
+    var anims = [].concat(fn(s.firstElementChild) || []);
+    // finish() throws on infinite loops; cancel those so ambient motion stops too.
+    if (reduce) anims.forEach(function (a) { try { a.finish(); } catch (e) { a.cancel(); } });
+    running.set(s, anims);
+  }
+  window.replayStage = play;
+
+  stages.forEach(function (s) {
+    var btn = s.parentElement.querySelector('.replay');
+    if (!btn) return;
+    if (!(window.PLAYS || {})[s.dataset.play]) { btn.hidden = true; return; }
+    btn.addEventListener('click', function () { play(s); });
+  });
+
+  // Wait for webfonts: anything measured during a play (text widths, underlines) is wrong if it
+  // runs against the fallback font.
+  var ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+  ready.then(function () {
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) { play(e.target); io.unobserve(e.target); } });
+      }, { threshold: 0.45 });
+      stages.forEach(function (s) { io.observe(s); });
+    } else { stages.forEach(play); }
+  });
+
+  var toggle = document.querySelector('.theme-toggle');
+  if (toggle) {
+    var root = document.documentElement;
+    var saved = null;
+    try { saved = localStorage.getItem('theme'); } catch (e) {}
+    if (saved) root.dataset.theme = saved;
+    var isDark = function () {
+      return root.dataset.theme ? root.dataset.theme === 'dark' : !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    };
+    var paint = function () { toggle.textContent = isDark() ? '☀︎' : '☾︎'; toggle.setAttribute('aria-label', isDark() ? 'Switch to light theme' : 'Switch to dark theme'); };
+    toggle.addEventListener('click', function () {
+      root.dataset.theme = isDark() ? 'light' : 'dark';
+      try { localStorage.setItem('theme', root.dataset.theme); } catch (e) {}
+      paint();
+    });
+    paint();
+  }
+})();
+</script>
+</body>
+</html>
