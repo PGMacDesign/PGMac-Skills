@@ -1,20 +1,7 @@
 ---
 name: before-after-mockup
-description: >-
-  Builds a single self-contained HTML page that shows a UI change side by side
-  (current, proposed and optionally the intended design) so you can see how it
-  will look before any code changes. Works for any platform that renders (web,
-  Android, iOS, email) and any change that is hard to picture from words:
-  spacing, whitespace, color, contrast, typography, layout, truncation or
-  dark-mode behavior. The page has a light/dark switch and a switch that reveals
-  invisible details like blank lines, non-breaking spaces and soft line breaks.
-  Use when the user wants to see what a visual change will look like, compare
-  before and after, preview a spacing, color or layout fix, check that a fix
-  matches the design, choose between visual options, or asks "how will this
-  render" or "is this going to look right", even if they never say "mockup".
-  Not for building the real UI or production code, for exploring a visual
-  direction from scratch when nothing exists yet, or for recording or
-  screenshotting an app that already runs.
+description: "Builds a self-contained HTML page showing a UI change side by side (current, proposed, intended) so you can see how it will look before changing any code."
+when_to_use: "Works for any platform that renders (web, Android, iOS, email) and any change that is hard to picture from words: spacing, whitespace, color, contrast, typography, layout, truncation or dark-mode behavior. The page has a light/dark switch and a switch that reveals invisible details like blank lines, non-breaking spaces and soft line breaks. Use when the user wants to see what a visual change will look like, compare before and after, preview a spacing, color or layout fix, check that a fix matches the design, choose between visual options, or asks \"how will this render\" or \"is this going to look right\", even if they never say \"mockup\". Not for building the real UI or production code, for exploring a visual direction from scratch when nothing exists yet, or for recording or screenshotting an app that already runs."
 license: MIT
 metadata:
   version: "0.1.0"

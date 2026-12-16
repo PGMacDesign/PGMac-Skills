@@ -1,6 +1,7 @@
 ---
 name: recipe-printables
-description: "Turns a recipe from a cooking video, a recipe link, pasted text or a photo of a handwritten or cookbook page into a clean recipe note plus two print-ready PDFs: a two-sided 5x7 recipe card and a full-page US Letter recipe. Use when someone wants a recipe written up, saved, cleaned up, made printable or turned into a card, even if they never say PDF or card: 'make this a recipe', 'turn this video into a recipe', 'recipe card for this', 'printable version of my grandma's recipe', 'save this recipe to my notes', 'parse this TikTok/reel/YouTube recipe', or a recipe video, screenshot or link shared with 'make a recipe out of it'. Also use it to redo or restyle a recipe card made earlier. Not for meal plans, grocery lists or nutrition math on their own, and not for multi-up cutout sheets or flyers."
+description: "Turns a recipe from a video, link, pasted text or photo into a clean recipe note plus print-ready PDFs: a two-sided 5x7 card and a full-page recipe."
+when_to_use: "Use when someone wants a recipe written up, saved, cleaned up, made printable or turned into a card, even if they never say PDF or card: 'make this a recipe', 'turn this video into a recipe', 'recipe card for this', 'printable version of my grandma's recipe', 'save this recipe to my notes', 'parse this TikTok/reel/YouTube recipe', or a recipe video, screenshot or link shared with 'make a recipe out of it'. Also use it to redo or restyle a recipe card made earlier. Not for meal plans, grocery lists or nutrition math on their own, and not for multi-up cutout sheets or flyers."
 license: MIT
 metadata:
   version: "0.1.0"

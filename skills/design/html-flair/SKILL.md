@@ -1,6 +1,7 @@
 ---
 name: html-flair
-description: "Gives every standalone HTML page you make a house style: a sun/moon light-dark toggle plus a surprise button that fires a small animation, different on every new page thanks to a randomizer with no-repeat history. Use whenever you are about to write a standalone HTML file or an HTML artifact of any kind that someone will open in a browser: reports, concept pages, mockups, runbooks, dashboards, explainers, prototypes, hand-built viewers. It layers on top of other skills that produce pages rather than competing with them, so use it alongside them, even when nobody mentions dark mode or animation. Not for HTML that belongs to a product or codebase (app views, ERB, JSX or TSX templates, docs sites, any HTML file committed to a repo), not for email templates, and not for print pieces such as flyers, handouts or cutout cards meant to be printed or exported to PDF."
+description: "Adds a light/dark toggle and a surprise animation button to standalone HTML pages, with a different surprise on every new page."
+when_to_use: "Use whenever you are about to write a standalone HTML file or an HTML artifact of any kind that someone will open in a browser: reports, concept pages, mockups, runbooks, dashboards, explainers, prototypes, hand-built viewers. It layers on top of other skills that produce pages rather than competing with them, so use it alongside them, even when nobody mentions dark mode or animation. Not for HTML that belongs to a product or codebase (app views, ERB, JSX or TSX templates, docs sites, any HTML file committed to a repo), not for email templates, and not for print pieces such as flyers, handouts or cutout cards meant to be printed or exported to PDF."
 license: MIT
 metadata:
   version: "0.1.0"
