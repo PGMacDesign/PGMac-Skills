@@ -64,7 +64,7 @@ Claude Code: `/plugin install pgmac-cooking@pgmac-skills`
 
 | Skill | What it does | Status | Version | Claude app |
 | --- | --- | --- | --- | --- |
-| [`recipe-printables`](skills/cooking/recipe-printables/SKILL.md) | Turns a recipe from a video, link, pasted text or photo into a clean recipe note plus print-ready PDFs: a two-sided 5x7 card and a full-page recipe. | beta | 0.1.0 | Claude Code only |
+| [`recipe-printables`](skills/cooking/recipe-printables/SKILL.md) | Turns a recipe from a video, link, pasted text or photo into a clean recipe note plus print-ready PDFs: a two-sided 5x7 card and a full-page recipe. | beta | 0.1.0 | [Download](https://github.com/PGMacDesign/PGMac-Skills/releases/latest/download/recipe-printables.zip) |
 
 ### Design
 

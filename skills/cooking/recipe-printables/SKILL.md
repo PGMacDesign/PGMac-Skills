@@ -6,7 +6,7 @@ license: MIT
 metadata:
   version: "0.1.0"
   status: "beta"
-  claude-app: "no"
+  claude-app: "yes"
 ---
 
 # Recipe printables
