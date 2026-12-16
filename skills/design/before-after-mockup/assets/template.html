@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<!--
+  before-after-mockup template.
+  Copy this file, then edit the three EDIT blocks:
+    EDIT 1, THEME TOKENS: colors and text metrics of the surface being mocked, for dark AND light.
+    EDIT 2, STATES:       the columns (current, proposed, intent, ...).
+    EDIT 3, CONTENT:      one source-of-truth model plus one renderer with a per-state transform.
+  Everything else (theme switch, reveal-invisibles switch, layout, footnote) is reusable as-is.
+  Keep it one file: no external CSS, JS, fonts or network requests.
+-->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Before / After: REPLACE WITH SUBJECT</title>
+<style>
+  /* ============================================================
+     EDIT 1: THEME TOKENS
+     Use the target surface's real values (font, size, line-height,
+     accent color, radius) so the mock is trustworthy.
+     Define BOTH themes; the switch below flips [data-theme] on <html>.
+     ============================================================ */
+  :root[data-theme="dark"] {
+    --page-bg:#050506; --chrome:#8b9095; --chrome-strong:#eaeced;
+    --surface-bg:#121316; --surface-border:#1e2024;
+    --text:#c9cccf; --muted:#8b9095; --accent:#f4511e;
+    --reveal-tint:rgba(244,81,30,.12); --reveal-line:rgba(244,81,30,.5);
+  }
+  :root[data-theme="light"] {
+    --page-bg:#eceef0; --chrome:#5c6166; --chrome-strong:#15171a;
+    --surface-bg:#ffffff; --surface-border:#e2e5e8;
+    --text:#1f2225; --muted:#6b7075; --accent:#d8431a;
+    --reveal-tint:rgba(216,67,26,.12); --reveal-line:rgba(216,67,26,.5);
+  }
+
+  * { box-sizing:border-box; }
+  body {
+    margin:0; padding:24px;
+    background:var(--page-bg); color:var(--chrome);
+    font-family:-apple-system,"Segoe UI",Roboto,system-ui,sans-serif;
+    transition:background .15s ease;
+  }
+  h1 { font-size:18px; color:var(--chrome-strong); margin:0 0 4px; font-weight:600; }
+  .sub { color:var(--chrome); font-size:13px; margin:0 0 16px; max-width:1100px; line-height:1.5; }
+
+  /* Controls bar: theme switch and reveal switch. Reusable as-is. */
+  .controls { display:flex; gap:22px; align-items:center; margin:0 0 18px; font-size:13px; color:var(--chrome); flex-wrap:wrap; }
+  .controls label { cursor:pointer; user-select:none; display:inline-flex; align-items:center; gap:8px; }
+  .switch { position:relative; width:46px; height:24px; background:var(--surface-border); border-radius:99px; transition:background .15s; flex:0 0 46px; }
+  .switch::after { content:""; position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%; background:var(--chrome-strong); transition:transform .15s; }
+  input.sw { position:absolute; opacity:0; width:1px; height:1px; }
+  input.sw:checked + .switch::after { transform:translateX(22px); }
+  input.sw:focus-visible + .switch { outline:2px solid var(--accent); outline-offset:2px; }
+
+  .row { display:flex; gap:22px; flex-wrap:wrap; align-items:flex-start; }
+  .col { flex:0 0 360px; max-width:360px; }
+  .col h2 { font-size:13px; font-weight:600; margin:0 0 6px; }
+  .col .tag { font-size:11px; color:var(--muted); margin:0 0 10px; min-height:28px; line-height:1.45; }
+  .role-current  h2 { color:#e0564a; }
+  .role-proposed h2 { color:#5aa9ff; }
+  .role-intent   h2 { color:#5ec27e; }
+
+  /* The mocked surface. Style it to match the real thing. */
+  .surface {
+    background:var(--surface-bg); border:1px solid var(--surface-border);
+    border-radius:14px; padding:16px;
+    /* EDIT 1 (cont.): the real text metrics of the surface */
+    font-size:16px; line-height:1.5; color:var(--text);
+  }
+
+  /* Reveal-invisibles: off by default for realism, on to verify counts.
+     Tag spans with .ws (whitespace: blank lines, NBSP, trailing spaces).
+     For a soft line break, emit an empty <span class="brk"></span> right
+     before the <br>: browsers draw no ::after on <br> itself. */
+  .reveal .ws   { background:var(--reveal-tint); outline:1px dashed var(--reveal-line); border-radius:2px; }
+  .reveal .brk::after { content:"\21B5"; color:var(--reveal-line); font-size:.8em; padding-left:1px; }
+
+  .footnote { color:var(--muted); font-size:12px; margin-top:14px; line-height:1.5; max-width:1100px; }
+</style>
+</head>
+<body>
+  <h1>Before / After: REPLACE WITH SUBJECT</h1>
+  <p class="sub">One sentence on what is being compared and where the data came from. Say which columns are meant to match.</p>
+
+  <div class="controls">
+    <label><input type="checkbox" class="sw" id="theme" checked /><span class="switch"></span><span id="theme-label">Dark</span></label>
+    <label><input type="checkbox" class="sw" id="reveal" /><span class="switch"></span>Reveal invisible details (blank lines, whitespace, NBSP, breaks)</label>
+  </div>
+
+  <div class="row" id="row"></div>
+
+  <p class="footnote">
+    Fidelity notes: say plainly where this mock differs from the real platform (paragraph margins,
+    line clamping, font substitution, values that were estimated rather than read from code).
+  </p>
+
+<script>
+  const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+  /* ============================================================
+     EDIT 2: STATES (one column each)
+     role: 'current' | 'proposed' | 'intent' (colors the header).
+     Two columns is the minimum. Add an 'intent' column (what the
+     design file or another platform shows) to prove the fix matches it.
+     ============================================================ */
+  const STATES = [
+    { key:'current',  role:'current',  title:'1. Current (the bug)',  tag:'What ships today.' },
+    { key:'proposed', role:'proposed', title:'2. Proposed (the fix)', tag:'What the change produces. Meant to match intent.' },
+    // { key:'intent', role:'intent', title:'3. Intent', tag:'Source of truth, such as the design file or the web version.' },
+  ];
+
+  /* ============================================================
+     EDIT 3: CONTENT
+     (a) ONE model describing the thing being rendered.
+     (b) ONE renderer that takes the model plus the state key and
+         returns HTML. Express the difference between states as a
+         transform driven by the state key. Never hand-write each
+         column: they drift, and the comparison stops being honest.
+     Tag whitespace the reveal switch should expose with class "ws".
+     Mark a soft break with an empty span class "brk" before the br.
+     ------------------------------------------------------------
+     The demo is a chat-message card that shows two things at once:
+     blank-line and trailing-space preservation, and a timestamp color
+     that reads fine in dark but is faint in light, so the theme switch
+     earns its place. Replace it wholesale for your case.
+     ============================================================ */
+  const MODEL = {
+    author:'Dana P.',
+    time:'9:41 AM',
+    blocks:[
+      { t:'Hey team' },
+      { blank:true }, { blank:true },          // author left two blank lines
+      { t:'Build is green, merging now.' },
+      { t:'Ping me if anything looks off.   ' },// trailing spaces
+    ],
+  };
+
+  function renderState(stateKey){
+    const preserveWhitespace = stateKey !== 'current'; // current eats blank lines and trailing spaces
+    let body = '';
+    for(const b of MODEL.blocks){
+      if(b.blank){
+        if(!preserveWhitespace) continue;
+        body += '<div class="ws">&nbsp;</div>';
+      } else {
+        let text = esc(b.t);
+        if(preserveWhitespace){
+          text = text.replace(/( +)$/, m => '<span class="ws">'+'&nbsp;'.repeat(m.length)+'</span>');
+        } else {
+          text = text.replace(/\s+$/,'');
+        }
+        body += '<div>'+text+'</div>';
+      }
+    }
+    return (
+      '<div style="font-weight:600;color:var(--text)">'+esc(MODEL.author)+
+        ' <span style="color:var(--muted);font-weight:400;font-size:.8em">'+esc(MODEL.time)+'</span></div>'+
+      '<div style="margin-top:6px">'+body+'</div>'
+    );
+  }
+
+  /* ---- wiring (reusable as-is) ---- */
+  const row = document.getElementById('row');
+  for(const s of STATES){
+    const col = document.createElement('div');
+    col.className = 'col role-'+s.role;
+    col.innerHTML = '<h2>'+esc(s.title)+'</h2><div class="tag">'+esc(s.tag)+'</div>'+
+                    '<div class="surface">'+renderState(s.key)+'</div>';
+    row.appendChild(col);
+  }
+  const themeLabel = document.getElementById('theme-label');
+  document.getElementById('theme').addEventListener('change', e=>{
+    document.documentElement.setAttribute('data-theme', e.target.checked ? 'dark' : 'light');
+    themeLabel.textContent = e.target.checked ? 'Dark' : 'Light';
+  });
+  document.getElementById('reveal').addEventListener('change', e=>{
+    document.querySelectorAll('.surface').forEach(el=>el.classList.toggle('reveal', e.target.checked));
+  });
+</script>
+</body>
+</html>

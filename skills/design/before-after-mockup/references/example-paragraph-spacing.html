@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<!--
+  Worked example for the before-after-mockup skill (invented content).
+  Case: a mobile app renders rich-text posts from an editor's JSON tree.
+  The editor stores each blank line as an empty paragraph and uses a soft
+  line break inside a paragraph. The app drops empty paragraphs and turns
+  the soft break into a space, so multi-section posts jam together.
+  Three states, all from ONE model:
+    1. author intent (web)   2. app today (bug)   3. app with fix
+  Columns 1 and 3 are meant to match.
+-->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Rich-text paragraph spacing: before / after</title>
+<style>
+  :root[data-theme="dark"] {
+    --page-bg:#050506; --chrome:#8b9095; --chrome-strong:#eaeced;
+    --surface-bg:#121316; --surface-border:#1e2024;
+    --text:#c9cccf; --muted:#8b9095; --accent:#2fa37a;
+    --reveal-tint:rgba(47,163,122,.14); --reveal-line:rgba(47,163,122,.6);
+  }
+  :root[data-theme="light"] {
+    --page-bg:#eceef0; --chrome:#5c6166; --chrome-strong:#15171a;
+    --surface-bg:#ffffff; --surface-border:#e2e5e8;
+    --text:#1f2225; --muted:#6b7075; --accent:#1f7a5a;
+    --reveal-tint:rgba(31,122,90,.12); --reveal-line:rgba(31,122,90,.55);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px; background:var(--page-bg); color:var(--chrome);
+    font-family:-apple-system,"Segoe UI",Roboto,system-ui,sans-serif; transition:background .15s ease; }
+  h1 { font-size:18px; color:var(--chrome-strong); margin:0 0 4px; font-weight:600; }
+  .sub { color:var(--chrome); font-size:13px; margin:0 0 16px; max-width:1100px; line-height:1.5; }
+  .controls { display:flex; gap:22px; align-items:center; margin:0 0 18px; font-size:13px; color:var(--chrome); flex-wrap:wrap; }
+  .controls label { cursor:pointer; user-select:none; display:inline-flex; align-items:center; gap:8px; }
+  .switch { position:relative; width:46px; height:24px; background:var(--surface-border); border-radius:99px; flex:0 0 46px; }
+  .switch::after { content:""; position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%; background:var(--chrome-strong); transition:transform .15s; }
+  input.sw { position:absolute; opacity:0; width:1px; height:1px; }
+  input.sw:checked + .switch::after { transform:translateX(22px); }
+  input.sw:focus-visible + .switch { outline:2px solid var(--accent); outline-offset:2px; }
+  .row { display:flex; gap:22px; flex-wrap:wrap; align-items:flex-start; }
+  .col { flex:0 0 360px; max-width:360px; }
+  .col h2 { font-size:13px; font-weight:600; margin:0 0 6px; }
+  .col .tag { font-size:11px; color:var(--muted); margin:0 0 10px; min-height:42px; line-height:1.45; }
+  .role-current  h2 { color:#e0564a; }
+  .role-proposed h2 { color:#5aa9ff; }
+  .role-intent   h2 { color:#5ec27e; }
+  /* Phone-like card: the real surface is a mobile post cell. */
+  .surface { background:var(--surface-bg); border:1px solid var(--surface-border); border-radius:16px; padding:16px 16px 20px; }
+  .phead { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+  .avatar { width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#3a8f6e,#1b4d3c);color:#fff;
+    font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;flex:0 0 40px; }
+  .pname { font-size:15px;color:var(--chrome-strong);font-weight:600; }
+  .pname .badge { color:var(--accent);font-weight:600;font-size:12px;margin-left:6px; }
+  .pmeta { font-size:12px;color:var(--muted);margin-top:2px; }
+  .chip { display:inline-block;background:var(--surface-border);color:var(--muted);border-radius:6px;padding:2px 8px;font-size:12px;margin-top:6px; }
+  /* Text metrics copied from the app's post cell: 17px with lineHeight = fontSize * 1.5. */
+  .body { font-size:17px; line-height:1.5; color:var(--text); }
+  .heading { font-weight:700; font-size:19px; line-height:1.4; }
+  .para { margin:0; }
+  .intent .para { margin:0 0 7px; }       /* web adds a small block margin to every paragraph */
+  b { font-weight:700; } u { text-decoration:underline; text-underline-offset:2px; }
+  .lnk { color:var(--accent); text-decoration:none; }
+  .reveal .ws { background:var(--reveal-tint); outline:1px dashed var(--reveal-line); border-radius:2px; }
+  .reveal .brk::after { content:"\21B5"; color:var(--reveal-line); font-size:.8em; padding-left:1px; }
+  .footnote { color:var(--muted); font-size:12px; margin-top:14px; line-height:1.5; max-width:1100px; }
+</style>
+</head>
+<body>
+  <h1>Rich-text posts: paragraph spacing, before / after</h1>
+  <p class="sub">The same post rendered from one copy of the editor JSON. Column 1 is what the author typed (and what web shows), column 2 is the bug (empty paragraphs dropped, soft break turned into a space), column 3 is the fix. Columns 1 and 3 are meant to match.</p>
+  <div class="controls">
+    <label><input type="checkbox" class="sw" id="theme" checked /><span class="switch"></span><span id="theme-label">Dark</span></label>
+    <label><input type="checkbox" class="sw" id="reveal" /><span class="switch"></span>Reveal invisible details (blank lines, soft breaks)</label>
+  </div>
+  <div class="row" id="row"></div>
+  <p class="footnote">Fidelity notes: (1) web adds a small margin under every paragraph, so column 1 is slightly airier than column 3, but the section gaps line up. (2) The collapsed feed clamps posts at about 8 lines and blank lines count toward that, so the fix shows fewer words before "Show more". (3) Column 3's blank lines are non-breaking spaces; turn on reveal to count them.</p>
+<script>
+  const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+  // Source-of-truth model, transcribed from the editor JSON once.
+  // Runs: b = bold, u = underline, link = link, br = soft line break.
+  const BLOCKS = [
+    { type:'heading', runs:[{t:'Read this before your first hike', b:true}] },
+    { type:'empty' },
+    { type:'para', runs:[{t:'Welcome to the club! The app has four tabs. Here is what each one is for.'}] },
+    { type:'empty' },
+    { type:'para', runs:[{t:'Trail Talk:', b:true,u:true},{t:' Ask anything about gear, routes or conditions. '}] },
+    { type:'para', runs:[{t:'Planning a trip? Read '},{t:'this packing checklist',link:true},{t:' first, then post your plan so others can join.'}] },
+    { type:'empty' },
+    { type:'para', runs:[{t:'Monthly Challenge:', b:true,u:true},{t:' A new goal every month, like a sunrise summit or a new trail. Post a photo to earn points.'}] },
+    { type:'empty' },
+    { type:'para', runs:[{t:'Meetups:', b:true,u:true},{t:' Every group hike and live event is listed here with its meeting point.'}] },
+    { type:'empty' },
+    { type:'para', runs:[{t:'Library:', b:true,u:true},{t:' Maps, safety guides and recorded workshops, all in one place.'}] },
+    { type:'empty' },
+    { type:'para', runs:[{t:'See you on the trail.'},{br:true},{t:'Alex'}] },
+  ];
+
+  function runs(rs, collapseBreaks){
+    let h = '';
+    for(const r of rs){
+      if(r.br){ h += collapseBreaks ? ' ' : '<span class="brk"></span><br/>'; continue; }
+      let t = esc(r.t);
+      if(r.b) t = '<b>'+t+'</b>';
+      if(r.u) t = '<u>'+t+'</u>';
+      if(r.link) t = '<span class="lnk">'+t+'</span>';
+      h += t;
+    }
+    return h;
+  }
+
+  // The whole difference between states lives in these two flags.
+  function renderBody(mode){
+    const dropEmpty = mode === 'today';
+    const collapseBreaks = mode === 'today';
+    let h = '';
+    for(const blk of BLOCKS){
+      if(blk.type === 'empty'){ if(dropEmpty) continue; h += '<div class="para ws">&nbsp;</div>'; }
+      else if(blk.type === 'heading'){ h += '<div class="heading">'+runs(blk.runs, collapseBreaks)+'</div>'; }
+      else { h += '<div class="para">'+runs(blk.runs, collapseBreaks)+'</div>'; }
+    }
+    return h;
+  }
+
+  const COLS = [
+    { mode:'intent', role:'intent',   title:'1. Author intent (web)', tag:'Blank lines between sections, plus a soft break before the sign-off.' },
+    { mode:'today',  role:'current',  title:'2. App today (the bug)', tag:'All 6 empty paragraphs dropped and the soft break collapsed. Sections run together.' },
+    { mode:'fix',    role:'proposed', title:'3. App with fix',        tag:'Empty paragraphs kept as blank lines and the soft break preserved. Matches column 1.' },
+  ];
+  const row = document.getElementById('row');
+  for(const c of COLS){
+    const col = document.createElement('div');
+    col.className = 'col role-'+c.role+' '+c.mode;
+    col.innerHTML = '<h2>'+esc(c.title)+'</h2><div class="tag">'+esc(c.tag)+'</div>'+
+      '<div class="surface"><div class="phead"><div class="avatar">AM</div><div>'+
+      '<div class="pname">Alex Moreno <span class="badge">Organizer</span></div>'+
+      '<div class="pmeta">4d</div><div class="chip">Announcements</div></div></div>'+
+      '<div class="body">'+renderBody(c.mode)+'</div></div>';
+    row.appendChild(col);
+  }
+  const themeLabel = document.getElementById('theme-label');
+  document.getElementById('theme').addEventListener('change', e=>{
+    document.documentElement.setAttribute('data-theme', e.target.checked ? 'dark' : 'light');
+    themeLabel.textContent = e.target.checked ? 'Dark' : 'Light';
+  });
+  document.getElementById('reveal').addEventListener('change', e=>{
+    document.querySelectorAll('.body').forEach(b=>b.classList.toggle('reveal', e.target.checked));
+  });
+</script>
+</body>
+</html>
