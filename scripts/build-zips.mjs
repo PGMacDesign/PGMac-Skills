@@ -29,7 +29,8 @@ for (const s of skills) {
   const name = s.data.name;
   const commit = git("log", "-1", "--format=%h", "--", s.dir) || "uncommitted";
   const out = join(STAGE, name);
-  cpSync(join(ROOT, s.dir), out, { recursive: true });
+  // Ship only source: local caches (bytecode, Finder files) never go in a ZIP.
+  cpSync(join(ROOT, s.dir), out, { recursive: true, filter: (src) => !/(__pycache__|\.pyc$|\.DS_Store$)/.test(src) });
 
   const spec = stripToSpec(s.data);
   spec.metadata = { ...(spec.metadata ?? {}), commit };
