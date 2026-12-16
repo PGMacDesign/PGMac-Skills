@@ -14,8 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Full history: the version-bump check diffs against the merge base,
-          # and gitleaks scans every commit.
+          # Full history: the version-bump check diffs against the merge base.
           fetch-depth: 0
 
       - uses: actions/setup-node@v7
@@ -36,10 +35,18 @@ jobs:
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
         run: npm run check:version
 
+      # Pinned: under --strict, a new warning in a later CLI release would turn
+      # CI red with no change here. Bump deliberately.
       - name: Plugin manifest
-        run: npx --yes @anthropic-ai/claude-code plugin validate . --strict
+        run: npx --yes @anthropic-ai/claude-code@2.1.348 plugin validate . --strict
 
-      - name: Secret scan
-        uses: gitleaks/gitleaks-action@v3
+  # Its own job so a failure in the checks above never skips the scan.
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

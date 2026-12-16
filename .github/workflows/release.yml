@@ -1,12 +1,15 @@
 name: Release
 
-# Every change to skills/ on main publishes a release with a ZIP for every
-# skill, so the README's releases/latest/download/<skill>.zip links always
-# resolve to the current version.
+# Runs after CI passes on main, so nothing unchecked is ever released. Each
+# release carries a ZIP for every skill, so the README's
+# releases/latest/download/<skill>.zip links always resolve to the current
+# version. The release notes list each skill's last commit, so identical notes
+# mean no skill changed and the run publishes nothing.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
-    paths: ["skills/**"]
   workflow_dispatch:
 
 permissions:
@@ -18,10 +21,12 @@ concurrency:
 
 jobs:
   release:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
 
       - uses: actions/setup-node@v7
@@ -30,20 +35,26 @@ jobs:
           cache: npm
 
       - run: npm ci
-      - run: npm run check
       - run: npm run zip
 
-      - name: Publish
+      - name: Publish if any skill changed
         env:
           GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           if ! ls dist/*.zip >/dev/null 2>&1; then
             echo "No skills to release yet."
+            exit 0
+          fi
+          gh release view --json body -q .body > "$RUNNER_TEMP/latest.md" 2>/dev/null || : > "$RUNNER_TEMP/latest.md"
+          normalize() { sed -e 's/\r$//' -e '/^[[:space:]]*$/d' "$1"; }
+          if [ "$(normalize "$RUNNER_TEMP/latest.md")" = "$(normalize dist/release-notes.md)" ]; then
+            echo "No skill changed since the latest release."
             exit 0
           fi
           tag="v$(date -u +%Y.%m).${GITHUB_RUN_NUMBER}"
           gh release create "$tag" dist/*.zip \
             --title "$tag" \
             --notes-file dist/release-notes.md \
-            --target "$GITHUB_SHA" \
+            --target "$SHA" \
             --latest
