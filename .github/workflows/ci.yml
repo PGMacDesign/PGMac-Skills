@@ -40,13 +40,28 @@ jobs:
       - name: Plugin manifest
         run: npx --yes @anthropic-ai/claude-code@2.1.348 plugin validate . --strict
 
-  # Its own job so a failure in the checks above never skips the scan.
+  # Its own job so a failure in the checks above never skips the scan. Runs the
+  # gitleaks CLI over the whole history on every run: the repo is small, and the
+  # official action scans only the pushed range, which breaks on a first push
+  # (it asks git for the parent of the root commit).
   secrets:
     runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v3
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install gitleaks (pinned, checksum verified)
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLO "$base/$tarball"
+          curl -fsSLO "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " $tarball\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
+          tar -xzf "$tarball" gitleaks
+          sudo mv gitleaks /usr/local/bin/
+
+      - name: Scan full history
+        run: gitleaks git . --log-opts="--all" --redact --no-banner -v
