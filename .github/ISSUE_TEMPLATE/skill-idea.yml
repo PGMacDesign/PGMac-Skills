@@ -1,0 +1,37 @@
+name: Skill idea
+description: Suggest a new skill, or a big change to an existing one.
+labels: ["idea"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What should Claude be better at?
+      description: The task or situation, in your own words. Real examples beat general wishes.
+    validations:
+      required: true
+  - type: textarea
+    id: prompts
+    attributes:
+      label: What would you say to Claude?
+      description: Two or three things you'd type that should make this skill kick in.
+    validations:
+      required: true
+  - type: textarea
+    id: good-result
+    attributes:
+      label: What does a great result look like?
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where would you use it?
+      multiple: true
+      options:
+        - Claude app (desktop or web)
+        - Claude Code
+        - Another agent
+  - type: checkboxes
+    id: built
+    attributes:
+      label: Already built?
+      options:
+        - label: I have a working version and will open a pull request.

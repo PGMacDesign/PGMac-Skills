@@ -1,0 +1,11 @@
+{
+  "name": "pgmac-skills",
+  "owner": {
+    "name": "PGMacDesign",
+    "email": "skills@pgmacdesign.com"
+  },
+  "metadata": {
+    "description": "Practical skills that make Claude better at real things: at home, in the kitchen, at the workbench, at work, or in your code."
+  },
+  "plugins": []
+}
