@@ -55,7 +55,7 @@
   .pname .badge { color:var(--accent);font-weight:600;font-size:12px;margin-left:6px; }
   .pmeta { font-size:12px;color:var(--muted);margin-top:2px; }
   .chip { display:inline-block;background:var(--surface-border);color:var(--muted);border-radius:6px;padding:2px 8px;font-size:12px;margin-top:6px; }
-  /* Text metrics copied from the app's post cell: 17px with lineHeight = fontSize * 1.5. */
+  /* Match the real surface's text metrics here. This example uses 17px with lineHeight = fontSize * 1.5. */
   .body { font-size:17px; line-height:1.5; color:var(--text); }
   .heading { font-weight:700; font-size:19px; line-height:1.4; }
   .para { margin:0; }
@@ -82,20 +82,16 @@
   // Source-of-truth model, transcribed from the editor JSON once.
   // Runs: b = bold, u = underline, link = link, br = soft line break.
   const BLOCKS = [
-    { type:'heading', runs:[{t:'Read this before your first hike', b:true}] },
+    { type:'heading', runs:[{t:'Bake sale this Saturday', b:true}] },
     { type:'empty' },
-    { type:'para', runs:[{t:'Welcome to the club! The app has four tabs. Here is what each one is for.'}] },
+    { type:'para', runs:[{t:'We still need about 40 items. Anything homemade is welcome, and '},{t:'a label with ingredients',b:true},{t:' helps people with allergies.'}] },
     { type:'empty' },
-    { type:'para', runs:[{t:'Trail Talk:', b:true,u:true},{t:' Ask anything about gear, routes or conditions. '}] },
-    { type:'para', runs:[{t:'Planning a trip? Read '},{t:'this packing checklist',link:true},{t:' first, then post your plan so others can join.'}] },
     { type:'empty' },
-    { type:'para', runs:[{t:'Monthly Challenge:', b:true,u:true},{t:' A new goal every month, like a sunrise summit or a new trail. Post a photo to earn points.'}] },
+    { type:'para', runs:[{t:'Drop-off:', b:true,u:true},{t:' Friday 5 to 7 pm, or Saturday from 8 am at'},{br:true},{t:'14 Orchard Lane'},{br:true},{t:'(side door by the garden)'}] },
     { type:'empty' },
-    { type:'para', runs:[{t:'Meetups:', b:true,u:true},{t:' Every group hike and live event is listed here with its meeting point.'}] },
+    { type:'para', runs:[{t:'Questions? Check the '},{t:'volunteer sheet',link:true},{t:' or reply here.'}] },
     { type:'empty' },
-    { type:'para', runs:[{t:'Library:', b:true,u:true},{t:' Maps, safety guides and recorded workshops, all in one place.'}] },
-    { type:'empty' },
-    { type:'para', runs:[{t:'See you on the trail.'},{br:true},{t:'Alex'}] },
+    { type:'para', runs:[{t:'Thank you!'},{br:true},{t:'Sam'}] },
   ];
 
   function runs(rs, collapseBreaks){
@@ -134,8 +130,8 @@
     const col = document.createElement('div');
     col.className = 'col role-'+c.role+' '+c.mode;
     col.innerHTML = '<h2>'+esc(c.title)+'</h2><div class="tag">'+esc(c.tag)+'</div>'+
-      '<div class="surface"><div class="phead"><div class="avatar">AM</div><div>'+
-      '<div class="pname">Alex Moreno <span class="badge">Organizer</span></div>'+
+      '<div class="surface"><div class="phead"><div class="avatar">SR</div><div>'+
+      '<div class="pname">Sam Rivera <span class="badge">Volunteer lead</span></div>'+
       '<div class="pmeta">4d</div><div class="chip">Announcements</div></div></div>'+
       '<div class="body">'+renderBody(c.mode)+'</div></div>';
     row.appendChild(col);
