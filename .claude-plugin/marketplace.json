@@ -7,5 +7,44 @@
   "metadata": {
     "description": "Practical skills that make Claude better at real things: at home, in the kitchen, at the workbench, at work, or in your code."
   },
-  "plugins": []
+  "plugins": [
+    {
+      "name": "pgmac-cooking",
+      "description": "Skills for the kitchen: capturing, cleaning up and printing recipes, and more to come.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/cooking/recipe-printables"
+      ]
+    },
+    {
+      "name": "pgmac-design",
+      "description": "Skills for figuring out how something should look, and for seeing a visual change before you make it.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/design/before-after-mockup",
+        "./skills/design/design-grill-me",
+        "./skills/design/html-flair"
+      ]
+    },
+    {
+      "name": "pgmac-engineering",
+      "description": "Skills for planning and building software that holds up.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/engineering/derive-invariants"
+      ]
+    },
+    {
+      "name": "pgmac-media",
+      "description": "Skills for working with video and audio.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/media/youtube-qa"
+      ]
+    }
+  ]
 }

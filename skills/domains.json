@@ -1,1 +1,18 @@
-{}
+{
+  "cooking": {
+    "title": "Cooking",
+    "description": "Skills for the kitchen: capturing, cleaning up and printing recipes, and more to come."
+  },
+  "design": {
+    "title": "Design",
+    "description": "Skills for figuring out how something should look, and for seeing a visual change before you make it."
+  },
+  "engineering": {
+    "title": "Engineering",
+    "description": "Skills for planning and building software that holds up."
+  },
+  "media": {
+    "title": "Media",
+    "description": "Skills for working with video and audio."
+  }
+}
