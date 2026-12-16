@@ -10,13 +10,14 @@ set FFMPEG_PATH).
 
   grid   <video> --at SECONDS --out FILE.png
       One full-size frame with a 40px grid drawn on it, for reading off the
-      pixel boxes of a watermark or caption before cleaning.
+      pixel boxes of caption text before cleaning.
 
   clean  <video-or-image> [--at SECONDS] --out FILE.jpg
          [--blank X:Y:W:H ...] [--crop W:H:X:Y]
       One frame, with each --blank box painted over from its surroundings
-      (ffmpeg delogo: good for a small word or logo, smudgy on big areas),
-      then cropped. Crop away anything large instead of blanking it.
+      (ffmpeg delogo: good for a small caption word, smudgy on big areas),
+      then cropped. Only blank caption text, never a creator's logo or
+      watermark; crop or pick another frame instead.
 """
 import argparse
 import os
