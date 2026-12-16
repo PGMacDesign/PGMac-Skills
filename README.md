@@ -12,9 +12,9 @@ Pick one route per skill. Installing the same skill two ways gives you duplicate
 <summary><b>Claude app (desktop or web)</b></summary>
 
 1. In the skill tables below, click **Download** next to the skill you want.
-2. In the Claude app, open **Settings**, find **Skills**, and upload the ZIP.
+2. In the Claude app, open **Settings**, then **Capabilities**, and upload the ZIP under **Skills**.
 
-Step-by-step with pictures: [Installing a skill in the Claude app](docs/install-claude-app.md).
+Step by step: [Installing a skill in the Claude app](docs/install-claude-app.md).
 
 Skills marked "Claude Code only" need a terminal on your computer and won't run in the app.
 
