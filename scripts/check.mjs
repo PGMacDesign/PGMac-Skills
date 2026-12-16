@@ -12,6 +12,8 @@ import {
   loadDomains,
   loadSkills,
   stripToSpec,
+  DESCRIPTION_MAX,
+  LISTING_MAX,
 } from "./lib.mjs";
 import { README_FILE, MARKETPLACE_FILE, renderMarketplace, renderReadme } from "./generate.mjs";
 
@@ -71,8 +73,15 @@ for (const s of skills) {
   // description
   if (typeof d.description !== "string" || !d.description.trim()) fail(where, "description is required");
   else {
-    if (d.description.length > 1024) fail(where, `description is ${d.description.length} chars (max 1024)`);
+    // The Claude app caps description at 200 characters. Trigger detail goes in when_to_use.
+    if (d.description.length > DESCRIPTION_MAX) fail(where, `description is ${d.description.length} chars (max ${DESCRIPTION_MAX} for the Claude app); move trigger detail into when_to_use`);
     if (/<\/?[a-zA-Z][^>]*>/.test(d.description)) fail(where, "description must not contain XML or HTML tags");
+  }
+
+  if (d.when_to_use !== undefined) {
+    if (typeof d.when_to_use !== "string" || !d.when_to_use.trim()) fail(where, "when_to_use must be a non-empty string");
+    else if (d.description && d.description.length + d.when_to_use.length > LISTING_MAX)
+      fail(where, `description + when_to_use is ${d.description.length + d.when_to_use.length} chars; Claude Code truncates the listing at ${LISTING_MAX}`);
   }
 
   if (d.license !== "MIT") fail(where, 'license must be "MIT"');

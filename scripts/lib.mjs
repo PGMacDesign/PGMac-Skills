@@ -32,6 +32,12 @@ export const CLAUDE_CODE_FIELDS = [
   "hooks",
 ];
 
+// Claude app upload limit for description:
+// https://support.claude.com/en/articles/12512198-how-to-create-custom-skills
+export const DESCRIPTION_MAX = 200;
+// Claude Code truncates description + when_to_use at this length in its skill listing.
+export const LISTING_MAX = 1536;
+
 export const STATUSES = ["beta", "stable"];
 export const CLAUDE_APP_VALUES = ["yes", "no"];
 export const SEMVER = /^\d+\.\d+\.\d+$/;
@@ -90,11 +96,6 @@ export function loadSkills() {
   });
 }
 
-export function firstSentence(text) {
-  const flat = String(text).replace(/\s+/g, " ").trim();
-  const m = flat.match(/^(.+?[.!?])(\s|$)/);
-  return m ? m[1] : flat;
-}
 
 export function compareSemver(a, b) {
   const pa = a.split(".").map(Number);

@@ -21,8 +21,9 @@ This is a public repository of Agent Skills. Every commit is readable by anyone,
 
 ## Writing skills
 
-- The description's first sentence says what the skill does in plain words. The README shows that sentence to people. Then a "Use when..." clause covers the situations it should trigger in, including ones where the user never names the topic.
-- Where a skill sits near another domain, say what it is not for, so it does not fire on unrelated work.
+- Two fields share the job of describing a skill. Write the long one first, then condense:
+  - `when_to_use` (Claude Code only, stripped from Claude app ZIPs) holds the full trigger detail: "Use when..." with example phrasings, situations where the user never names the topic, and "Not for..." exclusions so the skill does not fire on unrelated work. Claude Code appends it to `description`, and the two together must stay under 1536 characters.
+  - `description` is at most 200 characters: one plain sentence saying what the skill does. The Claude app rejects anything longer ([help center](https://support.claude.com/en/articles/12512198-how-to-create-custom-skills)), and the README shows it to people.
 - Keep `SKILL.md` lean. Move long reference material into sibling files one level deep and point to them from `SKILL.md`.
 - Every skill works standalone. Domains install separately and the Claude app takes one ZIP at a time, so a skill can never count on another being present. It may use another skill by name ("use the X skill if it's available") but must say what it does when that skill is missing. Never link into another skill's folder.
 - Any script a skill runs lives in its folder and is named in `SKILL.md`, with what it installs and whether it uses the network.

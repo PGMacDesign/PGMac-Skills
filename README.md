@@ -64,7 +64,7 @@ Claude Code: `/plugin install pgmac-cooking@pgmac-skills`
 
 | Skill | What it does | Status | Version | Claude app |
 | --- | --- | --- | --- | --- |
-| [`recipe-printables`](skills/cooking/recipe-printables/SKILL.md) | Turns a recipe from a cooking video, a recipe link, pasted text or a photo of a handwritten or cookbook page into a clean recipe note plus two print-ready PDFs: a two-sided 5x7 recipe card and a full-page US Letter recipe. | beta | 0.1.0 | Claude Code only |
+| [`recipe-printables`](skills/cooking/recipe-printables/SKILL.md) | Turns a recipe from a video, link, pasted text or photo into a clean recipe note plus print-ready PDFs: a two-sided 5x7 card and a full-page recipe. | beta | 0.1.0 | Claude Code only |
 
 ### Design
 
@@ -74,9 +74,9 @@ Claude Code: `/plugin install pgmac-design@pgmac-skills`
 
 | Skill | What it does | Status | Version | Claude app |
 | --- | --- | --- | --- | --- |
-| [`before-after-mockup`](skills/design/before-after-mockup/SKILL.md) | Builds a single self-contained HTML page that shows a UI change side by side (current, proposed and optionally the intended design) so you can see how it will look before any code changes. | beta | 0.1.0 | [Download](https://github.com/PGMacDesign/PGMac-Skills/releases/latest/download/before-after-mockup.zip) |
-| [`design-grill-me`](skills/design/design-grill-me/SKILL.md) | Interviews someone who doesn't know what they want visually, shows them rendered mood tiles to react to, and turns their reactions into a Markdown design brief they can paste into any AI design or coding tool (Claude Design, v0, Lovable, Cursor and the like). | beta | 0.1.0 | [Download](https://github.com/PGMacDesign/PGMac-Skills/releases/latest/download/design-grill-me.zip) |
-| [`html-flair`](skills/design/html-flair/SKILL.md) | Gives every standalone HTML page you make a house style: a sun/moon light-dark toggle plus a surprise button that fires a small animation, different on every new page thanks to a randomizer with no-repeat history. | beta | 0.1.0 | [Download](https://github.com/PGMacDesign/PGMac-Skills/releases/latest/download/html-flair.zip) |
+| [`before-after-mockup`](skills/design/before-after-mockup/SKILL.md) | Builds a self-contained HTML page showing a UI change side by side (current, proposed, intended) so you can see how it will look before changing any code. | beta | 0.1.0 | [Download](https://github.com/PGMacDesign/PGMac-Skills/releases/latest/download/before-after-mockup.zip) |
+| [`design-grill-me`](skills/design/design-grill-me/SKILL.md) | Interviews you about how something should look, shows mood tiles to react to, and writes a design brief you can paste into any AI design or coding tool. | beta | 0.1.0 | [Download](https://github.com/PGMacDesign/PGMac-Skills/releases/latest/download/design-grill-me.zip) |
+| [`html-flair`](skills/design/html-flair/SKILL.md) | Adds a light/dark toggle and a surprise animation button to standalone HTML pages, with a different surprise on every new page. | beta | 0.1.0 | [Download](https://github.com/PGMacDesign/PGMac-Skills/releases/latest/download/html-flair.zip) |
 
 ### Engineering
 

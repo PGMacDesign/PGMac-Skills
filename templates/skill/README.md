@@ -7,7 +7,8 @@ Copy `SKILL.template.md` to `skills/<domain>/<your-skill-name>/SKILL.md`. The te
 | Field | Required | What it's for |
 | --- | --- | --- |
 | `name` | yes | Lowercase kebab-case, at most 64 characters. Must match the folder name and be unique across the repo. Can't contain `anthropic` or `claude`. |
-| `description` | yes | At most 1024 characters. First sentence: what the skill does, in plain words (the README shows it). Then "Use when..." listing the situations that should trigger it. Add "Not for..." if it could be confused with another skill. |
+| `description` | yes | At most 200 characters, the Claude app's limit ([help center](https://support.claude.com/en/articles/12512198-how-to-create-custom-skills)). One plain sentence on what the skill does. The README shows it to people. |
+| `when_to_use` | recommended | Claude Code only, stripped from app ZIPs. The full trigger detail: "Use when..." with example phrasings, and "Not for..." if it could be confused with another skill. Write this first, then condense it into `description`. `description` plus `when_to_use` must stay under 1536 characters. |
 | `license` | yes | Always `MIT`. |
 | `metadata.version` | yes | Semver as a quoted string, starting at `"0.1.0"`. Bump it on every change. |
 | `metadata.status` | yes | `"beta"` while it's settling, `"stable"` once it's proven. |

@@ -3,7 +3,7 @@
 // them and by check.mjs to prove the committed copies are current.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, REPO, MARKETPLACE_NAME, PLUGIN_PREFIX, OWNER, loadDomains, loadSkills, firstSentence } from "./lib.mjs";
+import { ROOT, REPO, MARKETPLACE_NAME, PLUGIN_PREFIX, OWNER, loadDomains, loadSkills } from "./lib.mjs";
 
 export const README_FILE = join(ROOT, "README.md");
 export const MARKETPLACE_FILE = join(ROOT, ".claude-plugin", "marketplace.json");
@@ -48,7 +48,7 @@ export function renderSkillTables(skills = loadSkills()) {
       const rows = g.skills.map((s) => {
         const m = s.data.metadata;
         const app = m["claude-app"] === "yes" ? `[Download](https://github.com/${REPO}/releases/latest/download/${s.data.name}.zip)` : "Claude Code only";
-        return `| [\`${s.data.name}\`](${s.dir}/SKILL.md) | ${cell(firstSentence(s.data.description))} | ${m.status} | ${m.version} | ${app} |`;
+        return `| [\`${s.data.name}\`](${s.dir}/SKILL.md) | ${cell(s.data.description)} | ${m.status} | ${m.version} | ${app} |`;
       });
       return [
         `### ${g.title}`,

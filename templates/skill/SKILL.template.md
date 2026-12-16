@@ -1,6 +1,7 @@
 ---
 name: your-skill-name
-description: "One sentence on what this skill does, in plain words. Use when the user asks to ..., mentions ..., or ... even if they never say ... Not for ..."
+description: "One plain sentence on what this skill does. At most 200 characters."
+when_to_use: "Use when the user asks to ..., mentions ..., or ... even if they never say ... Not for ..."
 license: MIT
 metadata:
   version: "0.1.0"
