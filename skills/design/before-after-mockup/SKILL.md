@@ -30,7 +30,7 @@ It earns its keep when the change is hard to picture: spacing and whitespace, co
 
 ## Steps
 
-1. **Start from the template.** Copy `assets/template.html` and edit only its three marked blocks: theme tokens, states (columns) and content. The theme switch, reveal switch, column layout and footnote work as they are. If the html-flair skill is available, apply it on top; otherwise the template's built-in theme switch is all the page needs.
+1. **Start from the template.** Copy `assets/template.html` and edit only its three marked blocks: theme tokens, states (columns) and content. The theme switch, reveal switch, column layout and footnote work as they are. If the html-flair skill is available, use its toggle in place of the template's theme switch: delete the template's theme `<label>` (the `#theme` checkbox) and the theme `change` listener near the end of the main script, keeping the rest of that script, so the page has exactly one theme control (both flip `data-theme` on `<html>`, so the theme tokens work unchanged). Keep the reveal switch. Without html-flair, the built-in theme switch is all the page needs.
 
 2. **Keep it one file.** No external CSS, JS, fonts or network requests. It has to open anywhere and survive being passed around as a single file or rendered as an artifact.
 
