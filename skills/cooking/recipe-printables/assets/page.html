@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>{{TITLE}} - Recipe</title>
+<link rel="stylesheet" href="recipe.css">
+<style>
+@page { size: 8.5in 11in; margin: 0; }
+{{THEME}}
+.page { width: 8.5in; height: 11in; }
+.frame { width: 100%; height: 100%; padding: 0.55in 0.55in 0.5in; overflow: hidden; }
+.photos { display: grid; gap: 0.12in; margin-bottom: calc(0.26in * var(--fit)); }
+.photos img { height: calc(2.0in * var(--fit)); border-radius: 12px; }
+h1 { font-size: calc(30pt * var(--fit)); margin-bottom: calc(9px * var(--fit)); }
+.meta { grid-auto-flow: column; justify-content: start; column-gap: 26px; font-size: calc(9.5pt * var(--fit)); margin-bottom: calc(0.26in * var(--fit)); }
+.cols { display: grid; grid-template-columns: 2.8in 1fr; column-gap: 0.25in; }
+.left { border-right: 1px solid var(--rule); padding-right: 0.22in; }
+.sec { font-size: calc(9.5pt * var(--fit)); margin-bottom: calc(12px * var(--fit)); }
+.ing li { margin-bottom: calc(5px * var(--fit)); font-size: calc(9.6pt * var(--fit)); line-height: 1.35; }
+.ing .grp { font-size: calc(8.5pt * var(--fit)); margin-top: calc(10px * var(--fit)); }
+.notes-wrap { margin-top: calc(16px * var(--fit)); }
+.notes p { font-size: calc(8.6pt * var(--fit)); line-height: 1.42; margin-bottom: calc(6px * var(--fit)); }
+.notes + .sec { margin-top: calc(14px * var(--fit)); }
+.steps li { column-gap: 9px; margin-bottom: calc(10px * var(--fit)); }
+.steps .n { width: calc(21px * var(--fit)); height: calc(21px * var(--fit)); font-size: calc(9.5pt * var(--fit)); margin-top: 1px; }
+.steps h3 { font-size: calc(11pt * var(--fit)); line-height: 1.35; }
+.steps p { font-size: calc(9.6pt * var(--fit)); line-height: 1.42; }
+.fine { font-size: calc(7.6pt * var(--fit)); line-height: 1.4; margin-top: calc(10px * var(--fit)); }
+</style></head>
+<body>
+<section class="page"><div class="frame">
+  {{PHOTOS}}
+  <h1>{{TITLE}}</h1>
+  {{META}}
+  <div class="cols">
+    <div class="left">
+      <div class="sec">Ingredients</div>
+      {{INGREDIENTS}}
+      {{NOTES}}
+    </div>
+    <div>
+      <div class="sec">Instructions</div>
+      {{STEPS}}
+      {{FOOTER}}
+    </div>
+  </div>
+</div></section>
+<script src="fit.js"></script>
+</body></html>

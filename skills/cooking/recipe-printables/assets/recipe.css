@@ -1,0 +1,39 @@
+/* Shared styles for the recipe card and the full-page recipe.
+   Font sizes are multiplied by --fit, which the page script lowers until
+   everything fits, so a long recipe shrinks a little instead of being cut off. */
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif:wght@700;800&family=Poppins:wght@400;600;700&display=block');
+
+:root {
+  --paper: #fbf6ee;
+  --accent: #b8231b;
+  --ink: #3b1f12;
+  --muted: #6e5a4c;
+  --rule: #d9b48f;
+  --serif: 'Noto Serif', Georgia, 'Times New Roman', serif;
+  --sans: 'Poppins', 'Helvetica Neue', Arial, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--paper); color: var(--ink); font-family: var(--sans);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page { --fit: 1; overflow: hidden; page-break-after: always; break-after: page; }
+.page:last-child { page-break-after: auto; break-after: auto; }
+h1 { font-family: var(--serif); font-weight: 800; line-height: 1.12; text-wrap: balance; }
+.meta { display: grid; }
+.meta b { color: var(--accent); font-weight: 700; text-transform: uppercase; margin-right: 3px; }
+.sec { display: flex; align-items: center; gap: 10px; color: var(--accent); font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.3px; }
+.sec::after { content: ""; display: block; height: 1px; background: var(--rule); width: 1in; flex: none; }
+.ing { list-style: none; }
+.ing b { font-weight: 700; }
+.ing .grp { color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; }
+.notes p { color: var(--muted); }
+.notes p b { font-weight: 700; }
+.steps { list-style: none; }
+.steps li { display: grid; grid-template-columns: auto 1fr; break-inside: avoid; }
+.steps .n { background: var(--accent); color: #fff; border-radius: 50%; display: flex;
+  align-items: center; justify-content: center; font-weight: 700; }
+.steps h3 { color: var(--accent); font-weight: 700; }
+.steps p { grid-column: 2; }
+.ing li, .notes p, .steps p { overflow-wrap: break-word; }
+.fine { color: var(--muted); overflow-wrap: anywhere; }
+img { display: block; object-fit: cover; width: 100%; }
