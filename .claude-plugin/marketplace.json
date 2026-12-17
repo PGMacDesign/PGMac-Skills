@@ -47,7 +47,8 @@
       "source": "./",
       "strict": false,
       "skills": [
-        "./skills/engineering/derive-invariants"
+        "./skills/engineering/derive-invariants",
+        "./skills/engineering/feature-elevator-pitch"
       ]
     },
     {
