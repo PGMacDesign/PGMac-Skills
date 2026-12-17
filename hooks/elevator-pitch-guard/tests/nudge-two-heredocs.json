@@ -1,0 +1,16 @@
+{
+  "name": "a later heredoc doesn't hide the PR body",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr create --title x --body \"$(cat <<'EOF'\n> **TLDR** Summary only.\nEOF\n)\"\ncat > notes.md <<'EOF'\nnotes\nEOF"
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_contains": [
+      "being opened without"
+    ]
+  }
+}

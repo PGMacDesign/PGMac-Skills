@@ -1,0 +1,19 @@
+{
+  "name": "matches ./pr.md and pr.md as the same file",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "printf 'x' > ./pr.md && gh pr create --title x -F pr.md"
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  },
+  "files": {
+    "pr.md": "old text\n"
+  }
+}

@@ -39,9 +39,10 @@ MOVES = {"cd", "pushd", "popd"}
 VALUE_FLAGS = {"--title", "-t", "--base", "-B", "--head", "-H", "--label", "-l", "--assignee", "-a",
                "--reviewer", "-r", "--milestone", "-m", "--project", "-p", "--template", "-T",
                "--recover", "--repo", "-R"}
-# --body "$(cat file)" and --body "$(cat <<'EOF' ... EOF)", after shell quoting is removed.
+# --body "$(cat file)", after shell quoting is removed.
 CAT_FILE = re.compile(r"^\$\(\s*cat\s+(?P<path>[^\s<>()$`]+)\s*\)$")
-CAT_HEREDOC = re.compile(r"^\$\(\s*cat\s*<<-?\s*(?P<q>['\"]?)(?P<tag>\w+)(?P=q)[^\n]*\n(?P<body>.*?)\n\s*(?P=tag)\s*\)\s*$", re.DOTALL)
+HEREDOC_START = re.compile(r"<<(?P<dash>-?)[ \t]*(?P<q>['\"]?)(?P<tag>[A-Za-z_]\w*)(?P=q)")
+PR_CREATE = re.compile(r"\bgh\s+pr\s+create\b")
 MAX_READ = 1_000_000
 
 SKILL_URL = "https://github.com/PGMacDesign/PGMac-Skills/tree/main/skills/engineering/feature-elevator-pitch"
@@ -87,6 +88,46 @@ def read(path, base):
             return f.read(MAX_READ)
     except OSError:
         return None
+
+
+def lift_heredocs(command):
+    """Take heredoc bodies out of the command before shell parsing.
+
+    Quotes and apostrophes in a heredoc body are plain text, but shlex doesn't
+    know that, so a body like `Renames the "Save" button` would split the
+    command apart. A `--body "$(cat <<TAG ... TAG)"` becomes a placeholder word
+    whose text is kept in the returned dict, with whether its tag was quoted;
+    any other heredoc's body is dropped, keeping the rest of its first line
+    (where a redirect such as `> pr.md` may sit). A heredoc with no closing
+    line is left alone."""
+    stash, out, pos = {}, [], 0
+    while True:
+        m = HEREDOC_START.search(command, pos)
+        if not m:
+            break
+        eol = command.find("\n", m.end())
+        if eol == -1:
+            break
+        tag = re.escape(m.group("tag"))
+        close = re.compile(r"^[ \t]*" + tag + r"[ \t]*$", re.MULTILINE).search(command, eol + 1)
+        if not close:
+            break
+        body = command[eol + 1 : close.start()]
+        body = body[:-1] if body.endswith("\n") else body
+        rest = command[m.end() : eol]
+        prefix = command[pos : m.start()]
+        opening = re.search(r'"\$\(\s*cat\s*$', prefix)
+        closing = re.match(r'\s*\)"', command[close.end() :])
+        if opening and closing and not rest.strip():
+            key = f"PITCHGUARDHEREDOC{len(stash)}"
+            stash[key] = (bool(m.group("q")), body)
+            out.append(prefix[: opening.start()] + key)
+            pos = close.end() + closing.end()
+        else:
+            out.append(prefix + rest)
+            pos = close.end()
+    out.append(command[pos:])
+    return "".join(out), stash
 
 
 def tokens(command):
@@ -182,24 +223,29 @@ def file_text(path, flags, base):
     """A body file's text, or None when the hook can't be sure what gh will read."""
     if path in (None, "-") or path in flags["written"]:
         return None  # stdin, or written earlier in this command: the file on disk is old text
+    # Named earlier in the command (sed -i, a script, ./pr.md for pr.md): it may
+    # be rewritten before gh reads it, so the file on disk could be old text.
+    name = os.path.basename(path)
+    if name and name in flags["prior"]:
+        return None
     if flags["moved"] and not os.path.isabs(os.path.expanduser(path)):
         return None  # relative to a folder the command changed into
     return read(path, base)
 
 
-def body_text(flags, command, base):
+def body_text(flags, command, stash, base):
     """The PR body as far as it can be read, or None when there is none or it's unreadable."""
     if "body_file" in flags:
         return file_text(flags["body_file"], flags, base)
     body = flags.get("body")
     if body is None:
         return None
-    heredoc = CAT_HEREDOC.match(body)
-    if heredoc:
+    if body in stash:
+        quoted, text = stash[body]
         # An unquoted heredoc expands variables when it runs, so only a quoted one is literal.
-        if not heredoc.group("q") and ("$" in heredoc.group("body") or "`" in heredoc.group("body")):
+        if not quoted and ("$" in text or "`" in text):
             return None
-        return heredoc.group("body")
+        return text
     cat = CAT_FILE.match(body)
     if cat:
         return file_text(cat.group("path").strip("'\""), flags, base)
@@ -216,12 +262,17 @@ def has_pitch(text):
 def missing_pitch(command, cwd):
     if "gh" not in command:
         return False
+    lifted, stash = lift_heredocs(command)
+    first = PR_CREATE.search(lifted)
+    if not first:
+        return False
     try:
-        creates = list(pr_creates(command))
+        creates = list(pr_creates(lifted))
     except ValueError:
         return False  # quoting it can't parse
     for flags in creates:
-        body = body_text(flags, command, cwd)
+        flags["prior"] = lifted[: first.start()]
+        body = body_text(flags, lifted, stash, cwd)
         if body is not None and not has_pitch(body):
             return True
     return False
