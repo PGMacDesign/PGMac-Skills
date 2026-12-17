@@ -1,0 +1,14 @@
+{
+  "name": "fails open on input it can't read",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": "not an object"
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  }
+}

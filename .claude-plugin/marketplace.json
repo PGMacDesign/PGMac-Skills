@@ -73,7 +73,7 @@
     },
     {
       "name": "pgmac-hook-elevator-pitch-guard",
-      "description": "Blocks gh pr create when the repo's pull request template asks for an Elevator pitch line and the PR body doesn't have one.",
+      "description": "Reminds Claude to put an Elevator pitch line in every pull request it opens, or blocks the PR until it does. Best-effort.",
       "source": "./",
       "strict": false,
       "skills": [],
@@ -90,7 +90,10 @@
             ]
           }
         ]
-      }
+      },
+      "dependencies": [
+        "pgmac-engineering"
+      ]
     }
   ]
 }

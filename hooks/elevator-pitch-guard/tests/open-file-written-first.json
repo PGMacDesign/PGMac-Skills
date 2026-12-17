@@ -1,0 +1,19 @@
+{
+  "name": "lets a body file written earlier in the command through",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cat > pr.md <<'EOF'\n> **TLDR** Adds X.\n\n> **Elevator pitch** People can now do Y.\nEOF\ngh pr create --title x --body-file pr.md"
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  },
+  "files": {
+    "pr.md": "old text\n"
+  }
+}

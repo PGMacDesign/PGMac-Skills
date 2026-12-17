@@ -1,0 +1,19 @@
+{
+  "name": "lets a $(cat file) written earlier in the command through",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "echo \"x\" > pr.md && gh pr create --title x -b \"$(cat pr.md)\""
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  },
+  "files": {
+    "pr.md": "old text\n"
+  }
+}

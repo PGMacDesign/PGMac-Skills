@@ -1,25 +1,45 @@
 # Elevator pitch guard
 
-A Claude Code hook that stops Claude from opening a pull request without an elevator pitch, in repositories that ask for one.
+A Claude Code hook that makes sure every pull request Claude opens says who it helps and why, in an `> **Elevator pitch**` line.
 
 ## What it does
 
-Before Claude runs `gh pr create`, the hook checks two things:
+When Claude runs `gh pr create` and the PR body has no `**Elevator pitch**` line, the hook steps in. What it does depends on one setting, `PGMAC_ELEVATOR_PITCH`:
 
-1. **Does this repository ask for a pitch?** It looks for an `**Elevator pitch**` line in the repo's pull request template (`.github/pull_request_template.md`, the other standard locations, or any template in a `PULL_REQUEST_TEMPLATE` folder).
-2. **Does the PR body have one?** If the template asks and the body has no `**Elevator pitch**` line, the hook blocks the command and tells Claude to add one, then try again.
+| Setting | What happens |
+| --- | --- |
+| `optional` (default) | The PR goes ahead, and Claude is told to add the pitch to it right after. |
+| `required` | The command is blocked until the body has the pitch. |
+| `off` | Nothing. |
 
-In a repository whose template doesn't ask for a pitch, the hook does nothing. Installing it never blocks pull requests elsewhere.
+It applies to every pull request Claude opens, in every repository. Installing the hook is the opt-in.
 
-It pairs with the [`feature-elevator-pitch`](../../skills/engineering/feature-elevator-pitch/SKILL.md) skill, which writes the line. The hook works without it: its message says what to add, and if the skill isn't installed, Claude is told to point you to it.
+It pairs with the [`feature-elevator-pitch`](../../skills/engineering/feature-elevator-pitch/SKILL.md) skill, which writes the line, and installing the hook installs that skill's plugin (`pgmac-engineering`) too.
 
-## What it reads, and when it lets things through
+## Changing the setting
 
-It reads the command as shell, so only a real `gh pr create` counts: a command that merely mentions it, such as an `echo` or a file being written, is left alone. It checks a body passed with `--body` or `-b` (literal text or a heredoc), `--body "$(cat file)"`, and `--body-file` or `-F`. It follows a `cd` or `pushd` before `gh pr create`, on the same line or the line before, including inside parentheses.
+Add it to the `env` block of a Claude Code settings file:
 
-A `--repo` or `GH_REPO` that names this repository (matched against its GitHub remotes) is checked like any other PR. One that names a different repository goes through, because that repository's template isn't on disk.
+```json
+{
+  "env": {
+    "PGMAC_ELEVATOR_PITCH": "required"
+  }
+}
+```
 
-It fails open: the command goes ahead when there's no body to read (`--fill`, an interactive editor, `--body-file -` or `/dev/stdin`), when the body comes from a variable or other shell expansion, when the body file is written earlier in the same command (the file on disk is still the old text), when the body file can't be read, when a `cd` goes into a folder only the shell can work out, when it can't parse the quoting, or when anything unexpected happens. It never edits the body itself.
+Put it in `~/.claude/settings.json` to apply everywhere, or in a repository's `.claude/settings.json` (shared with the team) or `.claude/settings.local.json` (just you) to apply to one repo. A new session picks it up.
+
+## It's a best-effort reminder
+
+The hook reads the command before it runs, so it can only check a body it can see. It reads the command as shell, so only a real `gh pr create` counts; a command that merely mentions it, like an `echo`, is left alone. It checks:
+
+- literal text passed with `--body` or `-b`
+- a quoted heredoc: `--body "$(cat <<'EOF' ... EOF)"`
+- `--body "$(cat file)"`
+- `--body-file` or `-F`
+
+Anything else goes through without a word: no body (`--fill`, an editor), a body built from a variable or other shell expansion, a body file written earlier in the same command, a relative body file after a `cd`, `--body-file -` or `/dev/stdin`, an unreadable file, quoting it can't parse, or anything unexpected. So it may occasionally miss a PR without a pitch, and in rare cases it may nudge or block one that has a pitch it couldn't see. With the default `optional` setting, a wrong call costs nothing but a note to Claude. It never edits a PR itself.
 
 ## Requirements
 
@@ -27,6 +47,6 @@ It fails open: the command goes ahead when there's no body to read (`--fill`, an
 
 ## Turning it off
 
-Uninstall or disable the `pgmac-hook-elevator-pitch-guard` plugin. If you installed `pgmac-all` or `pgmac-hooks`, uninstall that bundle first, then disable this plugin; otherwise `claude plugin update` puts it back.
+Set `PGMAC_ELEVATOR_PITCH` to `off`, as above. That's the simplest way, and it works even if you installed `pgmac-all` or `pgmac-hooks`.
 
-To stop it in just one repository, remove the Elevator pitch line from that repo's pull request template.
+To remove it entirely, uninstall or disable the `pgmac-hook-elevator-pitch-guard` plugin. If you installed `pgmac-all` or `pgmac-hooks`, uninstall that bundle first, then disable this plugin; otherwise `claude plugin update` puts it back.

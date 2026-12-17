@@ -1,0 +1,19 @@
+{
+  "name": "lets a body held in a variable through",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "BODY=\"$(cat pr.md)\"; gh pr create --title x --body \"$BODY\""
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  },
+  "files": {
+    "pr.md": "no pitch\n"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "treats $ and backticks in single quotes as literal",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr create --title x --body 'Fix `api` and $PATH handling'"
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_contains": [
+      "being opened without"
+    ]
+  }
+}

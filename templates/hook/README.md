@@ -33,6 +33,7 @@ A hook is a folder at `hooks/<name>/` and ships as its own plugin, `pgmac-hook-<
 | `status` | yes | `"beta"` while it's settling, `"stable"` once it's proven. |
 | `license` | yes | Always `"MIT"`. |
 | `pairs-with` | no | Name of a skill under `skills/` that this hook works with. The README links the two. |
+| `requires` | no | Skill names under `skills/` the hook needs. Installing the hook also installs their domain plugins. |
 | `credits` | no | Original author, if the hook came from someone else. |
 
 ## A hook command

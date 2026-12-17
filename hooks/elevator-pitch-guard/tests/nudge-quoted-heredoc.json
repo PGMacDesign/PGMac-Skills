@@ -1,0 +1,16 @@
+{
+  "name": "nudges on a quoted heredoc with no pitch",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr create --title x --body \"$(cat <<'EOF'\n> **TLDR** Adds X.\nEOF\n)\""
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_contains": [
+      "being opened without"
+    ]
+  }
+}

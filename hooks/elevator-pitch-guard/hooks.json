@@ -1,5 +1,5 @@
 {
-  "description": "Blocks gh pr create when the repo asks for an elevator pitch and the PR body has none.",
+  "description": "Reminds Claude to add an elevator pitch to pull requests it opens, or blocks until it does.",
   "hooks": {
     "PreToolUse": [
       {

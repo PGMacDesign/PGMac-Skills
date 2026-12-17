@@ -1,0 +1,16 @@
+{
+  "name": "checks a PR command inside if/then",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "if true; then gh pr create --title x --body \"Summary only.\"; fi"
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_contains": [
+      "being opened without"
+    ]
+  }
+}

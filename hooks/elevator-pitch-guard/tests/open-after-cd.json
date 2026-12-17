@@ -1,0 +1,20 @@
+{
+  "name": "lets a relative body file after a cd through",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "(cd app && gh pr create -F pr.md)"
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  },
+  "files": {
+    "pr.md": "no pitch\n",
+    "app/pr.md": "no pitch\n"
+  }
+}

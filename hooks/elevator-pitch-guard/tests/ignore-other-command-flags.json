@@ -1,0 +1,20 @@
+{
+  "name": "reads gh's own flags, not git commit -F",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "git commit -F msg.txt && gh pr create --title x --body-file good.md"
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  },
+  "files": {
+    "msg.txt": "no pitch\n",
+    "good.md": "> **TLDR** Adds X.\n\n> **Elevator pitch** People can now do Y.\n"
+  }
+}
