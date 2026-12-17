@@ -71,6 +71,7 @@ EVENTS = {
     "Stop": {"matcher": None, "exit2": "deny", "decision": "block"},
     "SubagentStop": {"matcher": "agent_type", "exit2": "deny", "decision": "block"},
     "SubagentStart": {"matcher": "agent_type", "exit2": None, "decision": None},
+    # Blocking compaction needs Claude Code 2.1.105 or newer; older versions run it anyway.
     "PreCompact": {"matcher": "trigger", "exit2": "deny", "decision": "block"},
     "PostCompact": {"matcher": "trigger", "exit2": None, "decision": None},
     "SessionStart": {"matcher": "source", "exit2": None, "decision": None},

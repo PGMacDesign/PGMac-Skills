@@ -50,4 +50,4 @@ A hook is a folder at `hooks/<name>/` and ships as its own plugin, `pgmac-hook-<
 }
 ```
 
-Fail open: on anything the script can't read or doesn't expect, exit 0. To block, use the decision field the hooks reference gives for your event (for PreToolUse, `hookSpecificOutput.permissionDecision`). Exit code 2 blocks only on events that can block, and `"async": true` hooks never block. Separate matcher names with `|`, not commas or spaces.
+Fail open: on anything the script can't read or doesn't expect, exit 0. To block, use the decision field the hooks reference gives for your event (for PreToolUse, `hookSpecificOutput.permissionDecision`). Exit code 2 blocks only on events that can block, and `"async": true` hooks never block. Blocking compaction from PreCompact needs Claude Code 2.1.105 or newer: if your hook relies on it, say so in its README. Separate matcher names with `|`, not commas or spaces.
