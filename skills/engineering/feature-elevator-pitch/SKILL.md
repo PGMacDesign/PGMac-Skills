@@ -1,7 +1,7 @@
 ---
 name: feature-elevator-pitch
 description: "Turns a code change into a one-to-three sentence elevator pitch that says who benefits and how, in plain words instead of implementation details."
-when_to_use: "Use when the user says \"elevator pitch this\", \"give me the elevator pitch\", \"pitch this PR\", \"who is this for and why do they care\", \"explain the benefit, not the feature\", \"sell this change in a sentence\", or wants a plain-language \"why it matters\" line for a pull request, issue, release note, changelog entry or team update. Also use it when writing a pull request body whose template has an Elevator pitch line, even if the user never asks for a pitch. Not for long product proposals or pitch documents, and not for summarizing what the code does (that is a TLDR or changelog entry)."
+when_to_use: "Use when the user says \"elevator pitch this\", \"give me the elevator pitch\", \"pitch this PR\", \"who is this for and why do they care\", \"explain the benefit, not the feature\", \"sell this change in a sentence\", or wants a plain-language \"why it matters\" line for a pull request, issue, release note or team update. Also use it when writing a pull request body whose template has an Elevator pitch line, even if the user never asks for a pitch. Not for long product proposals or pitch documents, and not for summarizing what the code does (that is a TLDR or a list of changes)."
 license: MIT
 argument-hint: "[PR number or URL, branch, issue, or a description of the change]"
 metadata:
@@ -19,9 +19,10 @@ A summary says what changed. An elevator pitch says who should care and what the
 Use the first source that applies:
 
 1. **A description in the request** ("pitch the new rate limiter"): use it, and read the code it points at if the description is thin.
-2. **A pull request number or URL**: read its title, description and diff (with GitHub's `gh` CLI: `gh pr view <n> --json title,body` and `gh pr diff <n>`).
+2. **A pull request number or URL**: read its title, description and diff (with GitHub's `gh` CLI: `gh pr view <pr> --json title,body` and `gh pr diff <pr>`). Pass a URL whole, not just its number, so `gh` reads the right repository.
 3. **An issue or ticket**: read its problem statement with whatever tracker access is available.
-4. **Nothing given**: the current branch. Diff it against its base (`git merge-base HEAD origin/<default branch>`).
+4. **A branch name**: diff that branch against its base without checking it out (`git diff origin/<default branch>...<branch>`).
+5. **Nothing given**: the current branch, diffed against its base (`git diff $(git merge-base HEAD origin/<default branch>)`), plus any uncommitted changes. If the branch is stacked on another feature branch, diff against that parent instead, or the pitch picks up the parent's changes too.
 
 If you can't run commands or reach the source (in the Claude app, for example), ask the user to paste the diff, the pull request description or a few sentences about the change. Don't pitch from a title alone.
 
@@ -49,7 +50,7 @@ Shape: **the problem as it stands today, then what this change does about it.** 
 - Plain words. No class names, endpoints, ticket numbers or file paths. If you need a technical noun, it probably belongs in the summary instead.
 - Be honest about size. Use "should", "helps" or "reduces" for outcomes the change makes possible but doesn't guarantee. Never invent numbers. Quote a limit or time window only when the code sets it.
 - Small changes still get a real pitch. Even a one-line change solves some problem, so find it rather than writing "no user impact".
-- Groundwork with no visible effect yet (a dependency, a flag, a schema change ahead of a feature): the problem is the hard part the follow-up would otherwise carry. End with "without changing anything that runs today" as a closing clause, not a sentence of its own.
+- Groundwork with no visible effect yet (a dependency, a flag, a schema change ahead of a feature): the problem is the hard part the follow-up would otherwise carry. If the diff confirms nothing running changes, end with "without changing anything that runs today" as a closing clause, not a sentence of its own. A migration or a new flag check can still change running behavior, so say less when it's not clear.
 - No em-dashes. Use commas, colons or separate sentences.
 
 ### Examples
@@ -79,4 +80,4 @@ Weak versions, and why:
 
 - **On its own**: give the pitch as a `> **Elevator pitch** ...` line, ready to paste anywhere. If the audience is a judgment call, pitch for your best guess and offer one alternative audience in a single line.
 - **In a pull request body**: if the repo's pull request template has an Elevator pitch line, fill that in. Otherwise put the line near the top, directly below any summary or TLDR line, as its own blockquote paragraph with a blank line between them so they render separately.
-- **Adding it to an existing pull request**: fetch the live description right before editing (`gh pr view <n> --json body -q .body`), insert only the pitch line, and write the whole description back. Never rebuild a description from memory or an earlier copy: that overwrites whatever others added since.
+- **Adding it to an existing pull request**: fetch the live description right before editing (`gh pr view <pr> --json body -q .body`), insert only the pitch line, and write the whole description back. Never rebuild a description from memory or an earlier copy: that overwrites whatever others added since.
