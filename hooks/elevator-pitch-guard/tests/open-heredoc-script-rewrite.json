@@ -1,0 +1,19 @@
+{
+  "name": "lets a body file a heredoc script rewrites through",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "python3 - <<'PY'\nfrom pathlib import Path\np = Path(\"pr.md\")\np.write_text(\"> **Elevator pitch** Y.\\n\\n\" + p.read_text())\nPY\ngh pr create --title t --body-file pr.md"
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  },
+  "files": {
+    "pr.md": "old text, no pitch\n"
+  }
+}

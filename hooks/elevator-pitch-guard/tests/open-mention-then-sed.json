@@ -1,0 +1,19 @@
+{
+  "name": "an earlier mention of the PR command doesn't hide a later rewrite",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "echo 'gh pr create next' && sed -i '' 's/old/new/' pr.md && gh pr create --title t -F pr.md"
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  },
+  "files": {
+    "pr.md": "old text, no pitch\n"
+  }
+}

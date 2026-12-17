@@ -97,10 +97,10 @@ def lift_heredocs(command):
     know that, so a body like `Renames the "Save" button` would split the
     command apart. A `--body "$(cat <<TAG ... TAG)"` becomes a placeholder word
     whose text is kept in the returned dict, with whether its tag was quoted;
-    any other heredoc's body is dropped, keeping the rest of its first line
-    (where a redirect such as `> pr.md` may sit). A heredoc with no closing
-    line is left alone."""
-    stash, out, pos = {}, [], 0
+    any other heredoc's body is dropped from the command, keeping the rest of
+    its first line (where a redirect such as `> pr.md` may sit), and returned
+    in the dropped list. A heredoc with no closing line is left alone."""
+    stash, dropped, out, pos = {}, [], [], 0
     while True:
         m = HEREDOC_START.search(command, pos)
         if not m:
@@ -125,9 +125,10 @@ def lift_heredocs(command):
             pos = close.end() + closing.end()
         else:
             out.append(prefix + rest)
+            dropped.append(body)
             pos = close.end()
     out.append(command[pos:])
-    return "".join(out), stash
+    return "".join(out), stash, dropped
 
 
 def tokens(command):
@@ -246,6 +247,8 @@ def body_text(flags, command, stash, base):
         if not quoted and ("$" in text or "`" in text):
             return None
         return text
+    if any(key in body for key in stash):
+        return None  # a heredoc joined to other text: not a body it can read whole
     cat = CAT_FILE.match(body)
     if cat:
         return file_text(cat.group("path").strip("'\""), flags, base)
@@ -262,16 +265,18 @@ def has_pitch(text):
 def missing_pitch(command, cwd):
     if "gh" not in command:
         return False
-    lifted, stash = lift_heredocs(command)
-    first = PR_CREATE.search(lifted)
-    if not first:
+    lifted, stash, dropped = lift_heredocs(command)
+    starts = [m.start() for m in PR_CREATE.finditer(lifted)]
+    if not starts:
         return False
     try:
         creates = list(pr_creates(lifted))
     except ValueError:
         return False  # quoting it can't parse
     for flags in creates:
-        flags["prior"] = lifted[: first.start()]
+        # Everything that may run before gh reads the file: the command up to
+        # the last create, plus heredoc text (a script fed to python3, say).
+        flags["prior"] = "\n".join([lifted[: starts[-1]], *dropped, *(text for _, text in stash.values())])
         body = body_text(flags, lifted, stash, cwd)
         if body is not None and not has_pitch(body):
             return True

@@ -41,7 +41,7 @@ The hook reads the command before it runs, so it can only check a body it can se
 - `--body "$(cat file)"`
 - `--body-file` or `-F`
 
-Anything else goes through without a word: no body (`--fill`, an editor), a body built from a variable or other shell expansion, a body file whose name appears earlier in the same command (it may be rewritten before `gh` reads it), a relative body file after a `cd`, `--body-file -` or `/dev/stdin`, an unreadable file, quoting it can't parse, or anything unexpected. So it may occasionally miss a PR without a pitch, and in rare cases it may nudge or block one that has a pitch it couldn't see. With the default `optional` setting, a wrong call costs nothing but a note to Claude. It never edits a PR itself.
+Anything else goes through without a word: no body (`--fill`, an editor), a body built from a variable or other shell expansion, a body file whose name appears earlier in the same command or in any heredoc in it (it may be rewritten before `gh` reads it), a body that joins a heredoc to other text, a relative body file after a `cd`, `--body-file -` or `/dev/stdin`, an unreadable file, quoting it can't parse, or anything unexpected. So it may occasionally miss a PR without a pitch, and in rare cases it may nudge or block one that has a pitch it couldn't see. With the default `optional` setting, a wrong call costs nothing but a note to Claude. It never edits a PR itself.
 
 ## Requirements
 

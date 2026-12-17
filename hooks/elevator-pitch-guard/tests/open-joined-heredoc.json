@@ -1,0 +1,16 @@
+{
+  "name": "lets a heredoc joined to other text through",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr create --title t --body 'Intro '\"$(cat <<'EOF'\n> **Elevator pitch** Y.\nEOF\n)\""
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  }
+}
