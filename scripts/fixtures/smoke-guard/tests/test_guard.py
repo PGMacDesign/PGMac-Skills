@@ -1,5 +1,6 @@
 """Unittest-style fixture test: proves the runner finds test_*.py files with no
-__init__.py, runs them outside the repo, and puts the hook folder on PYTHONPATH."""
+__init__.py, runs them outside the repo with a clean environment, and puts the
+hook folder on PYTHONPATH."""
 import json
 import os
 import subprocess
@@ -28,6 +29,10 @@ class GuardTest(unittest.TestCase):
 
     def test_allows_other_commands(self):
         self.assertEqual(run("echo hello"), (0, ""))
+
+    def test_clean_environment(self):
+        # The runner must not pass the caller's Claude Code config through.
+        self.assertNotIn("CLAUDE_CONFIG_DIR", os.environ)
 
     def test_runs_outside_the_repo(self):
         self.assertNotEqual(Path.cwd().resolve(), GUARD.parent.parent.parent.resolve())

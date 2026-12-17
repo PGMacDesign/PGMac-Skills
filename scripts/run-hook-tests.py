@@ -12,9 +12,10 @@ A hook's tests live in hooks/<name>/tests/ and come in two kinds:
   that a single input can't set up.
 
 Both run with HOME and the working directory pointed at fresh temporary
-folders, so a test can never read or change the real home directory or write
-into the repo. Unittest files get the hook folder on PYTHONPATH, so they can
-import the hook's scripts, and tests/ needs no __init__.py.
+folders and a clean environment, so a test can never read or change the real
+home directory or Claude Code config, or write into the repo. Unittest files
+get the hook folder on PYTHONPATH, so they can import the hook's scripts, and
+tests/ needs no __init__.py. A unittest run that finds no tests fails.
 
 Case format:
 
@@ -106,17 +107,31 @@ def outcome_of(proc, event):
         specific = data.get("hookSpecificOutput")
         if not isinstance(specific, dict):
             specific = {}
-        decision = specific.get("permissionDecision")
-        reason = specific.get("permissionDecisionReason") or data.get("reason") or data.get("stopReason") or ""
         # Claude Code reads hookSpecificOutput only when it names the event that
         # ran, so a decision without the right hookEventName decides nothing.
         if specific and specific.get("hookEventName") != event:
             return "error", f"hookSpecificOutput.hookEventName is {specific.get('hookEventName')!r}, expected {event!r}"
-        # PermissionRequest answers with a nested decision: {"behavior": "allow"|"deny", "message": ...}.
-        nested = specific.get("decision")
-        if isinstance(nested, dict) and nested.get("behavior") in ("allow", "deny"):
-            decision = nested["behavior"]
-            reason = nested.get("message") or reason
+        # Each event reads its decision from one place. A decision written in
+        # another event's shape is ignored by Claude Code, so it's an error here
+        # rather than a pass: otherwise a guard could pass its deny test and
+        # still let everything through.
+        flat, nested = specific.get("permissionDecision"), specific.get("decision")
+        if event == "PreToolUse":
+            if nested is not None:
+                return "error", "PreToolUse reads hookSpecificOutput.permissionDecision, not hookSpecificOutput.decision"
+            decision, reason = flat, specific.get("permissionDecisionReason") or ""
+        elif event == "PermissionRequest":
+            if flat is not None:
+                return "error", "PermissionRequest reads hookSpecificOutput.decision.behavior, not permissionDecision"
+            if nested is not None and not (isinstance(nested, dict) and nested.get("behavior") in ("allow", "deny")):
+                return "error", 'PermissionRequest decision must be {"behavior": "allow" or "deny"}'
+            decision = nested.get("behavior") if isinstance(nested, dict) else None
+            reason = (nested.get("message") if isinstance(nested, dict) else None) or ""
+        else:
+            if flat is not None or nested is not None:
+                return "error", f"{event} has no permission decision; use top-level \"decision\": \"block\""
+            decision, reason = None, ""
+        reason = reason or data.get("reason") or data.get("stopReason") or ""
         context = specific.get("additionalContext") or data.get("systemMessage") or ""
         message = "\n".join(x for x in (reason, context) if x)
         if decision == "deny" or data.get("decision") == "block" or data.get("continue") is False:
@@ -209,14 +224,25 @@ def run_case(hook_dir, config, case_file):
 
 
 def run_unittests(hook_dir):
-    # Runs from a temporary folder so relative paths in a test never land in the
-    # repo. The hook folder is on PYTHONPATH so tests can import its scripts,
-    # and tests/ needs no __init__.py.
+    """Run the hook's test_*.py files. Returns (ok, detail)."""
+    # Runs from a temporary folder with a clean environment, like the JSON
+    # cases, so neither relative paths nor variables such as CLAUDE_CONFIG_DIR
+    # can reach the real setup. The hook folder is on PYTHONPATH so tests can
+    # import its scripts, and tests/ needs no __init__.py.
     with tempfile.TemporaryDirectory() as tmp:
         home, work = Path(tmp) / "home", Path(tmp) / "work"
         home.mkdir()
         work.mkdir()
-        env = {**os.environ, "HOME": str(home), "CLAUDE_PLUGIN_ROOT": str(ROOT), "PYTHONPATH": os.pathsep.join(x for x in (str(hook_dir), os.environ.get("PYTHONPATH")) if x)}
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": str(home),
+            "TMPDIR": tmp,
+            "CLAUDE_PLUGIN_ROOT": str(ROOT),
+            "PYTHONPATH": str(hook_dir),
+        }
+        for key in ("LANG", "LC_ALL"):
+            if key in os.environ:
+                env[key] = os.environ[key]
         proc = subprocess.run(
             [sys.executable, "-m", "unittest", "discover", "-s", str(hook_dir / "tests"), "-p", "test_*.py"],
             cwd=work,
@@ -224,7 +250,13 @@ def run_unittests(hook_dir):
             capture_output=True,
             text=True,
         )
-    return proc.returncode == 0, (proc.stderr or proc.stdout).strip()
+    detail = (proc.stderr or proc.stdout).strip()
+    # Python before 3.12 exits 0 when discovery finds no tests, which would
+    # count an empty or misnamed test file as coverage.
+    ran = re.search(r"^Ran (\d+) tests?", detail, re.M)
+    if proc.returncode == 0 and (not ran or int(ran.group(1)) == 0):
+        return False, "unittest ran 0 tests: test methods must be named test_*\n" + detail
+    return proc.returncode == 0, detail
 
 
 def main(argv):

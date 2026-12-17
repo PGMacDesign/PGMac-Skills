@@ -9,7 +9,7 @@ This is a public repository of Agent Skills and Claude Code hooks. Every commit 
 - `templates/skill/SKILL.template.md` is the starting point for a new skill. It is not named `SKILL.md` on purpose: installers scan the whole repo when it has no skills yet, and would offer the template as a real one.
 - Hooks live at `hooks/<name>/`, and each ships as its own plugin named `pgmac-hook-<name>`, never inside a domain plugin, so a user can turn one hook off without losing anything else. Hook names are permanent once shipped, like domain names. `templates/hook/README.md` lists the files a hook folder needs.
 - Never put a file directly in `hooks/`. Every plugin uses the repo root as its source, and Claude Code loads `hooks/hooks.json` by default, so a file there would load into every plugin.
-- The build generates two bundles: `pgmac-all` (every domain and every hook) and `pgmac-hooks` (every hook). Domains can't be named `all` or `hooks`, or start with `hook-`.
+- The build generates the bundles: `pgmac-all` (every domain and every hook) and, once at least one hook exists, `pgmac-hooks` (every hook). Domains can't be named `all` or `hooks`, or start with `hook-`.
 - Generated files, never edited by hand: `.claude-plugin/marketplace.json` and the tables in `README.md` between the `GENERATED SKILLS` and `GENERATED HOOKS` markers. Run `npm run build` to refresh them.
 
 ## Skill rules

@@ -14,7 +14,7 @@
 // oldest supported CLI, which has no `validate --strict` or `plugin details`:
 // it skips those two and still proves the install and the installed hook.
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ROOT, MARKETPLACE_NAME, ALL_PLUGIN, HOOKS_PLUGIN, HOOK_PLUGIN_PREFIX, loadSkills } from "./lib.mjs";
@@ -43,16 +43,24 @@ const claude = (...args) => run("claude", ["plugin", ...args], { env: { CLAUDE_C
 
 try {
   // A copy of exactly what git would publish, plus the fixture hook.
-  const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, encoding: "utf8" })
-    .split("\n")
+  // -z keeps paths unquoted, so files with non-ASCII names are copied too.
+  const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, encoding: "utf8" })
+    .split("\0")
     .filter(Boolean);
   for (const f of files) {
+    // node_modules is linked below; a symlinked one escapes .gitignore's
+    // `node_modules/` rule and would otherwise be listed here.
+    if (f === "node_modules" || f.startsWith("node_modules/")) continue;
+    const src = join(ROOT, f);
+    let st;
     try {
-      mkdirSync(dirname(join(repo, f)), { recursive: true });
-      cpSync(join(ROOT, f), join(repo, f));
+      st = lstatSync(src);
     } catch {
-      // deleted in the working tree
+      continue; // deleted in the working tree
     }
+    mkdirSync(dirname(join(repo, f)), { recursive: true });
+    if (st.isSymbolicLink()) symlinkSync(readlinkSync(src), join(repo, f));
+    else cpSync(src, join(repo, f));
   }
   symlinkSync(join(ROOT, "node_modules"), join(repo, "node_modules"));
   const hookDir = join(repo, "hooks", HOOK);
