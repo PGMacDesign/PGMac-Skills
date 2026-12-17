@@ -50,4 +50,4 @@ A hook is a folder at `hooks/<name>/` and ships as its own plugin, `pgmac-hook-<
 }
 ```
 
-Fail open: on anything the script can't read or doesn't expect, exit 0. Exit code 2 blocks the action.
+Fail open: on anything the script can't read or doesn't expect, exit 0. To block, use the decision field the hooks reference gives for your event (for PreToolUse, `hookSpecificOutput.permissionDecision`). Exit code 2 blocks only on events that can block, and `"async": true` hooks never block. Separate matcher names with `|`, not commas or spaces.

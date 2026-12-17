@@ -180,6 +180,10 @@ for (const h of hooks) {
             fail(`${where}/hooks.json`, `each group in hooks.${event} needs a "hooks" array`);
             continue;
           }
+          // Newer CLIs read "Bash, Read" as a list of names; the oldest
+          // supported CLI reads it as a regex that never fires. "|" works on both.
+          if (typeof g.matcher === "string" && /^[A-Za-z0-9_|, -]+$/.test(g.matcher) && /[,\s]/.test(g.matcher))
+            fail(`${where}/hooks.json`, `hooks.${event} matcher "${g.matcher}" separates names with a comma or space, which older Claude Code versions never match; use "|"`);
           for (const cmd of g.hooks) {
             if (cmd?.type !== "command") continue;
             const text = String(cmd.command ?? "");
