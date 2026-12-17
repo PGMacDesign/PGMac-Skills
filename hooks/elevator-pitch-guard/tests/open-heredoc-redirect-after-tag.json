@@ -1,0 +1,19 @@
+{
+  "name": "lets cat <<'EOF' > pr.md through",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cat <<'EOF' > pr.md\n> **TLDR** Adds X.\n\n> **Elevator pitch** People can now do Y.\nEOF\ngh pr create --title x -F pr.md"
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  },
+  "files": {
+    "pr.md": "old text\n"
+  }
+}

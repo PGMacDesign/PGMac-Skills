@@ -1,0 +1,16 @@
+{
+  "name": "reads a heredoc body containing a quoted phrase",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr create --title x --body \"$(cat <<'EOF'\n> **TLDR** Renames the \"Save draft\" button.\nEOF\n)\""
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_contains": [
+      "being opened without"
+    ]
+  }
+}

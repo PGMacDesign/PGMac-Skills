@@ -1,0 +1,11 @@
+{
+  "title": "Elevator pitch guard",
+  "description": "Reminds Claude to put an Elevator pitch line in every pull request it opens, or blocks the PR until it does. Best-effort.",
+  "version": "0.1.0",
+  "status": "beta",
+  "license": "MIT",
+  "pairs-with": "feature-elevator-pitch",
+  "requires": [
+    "feature-elevator-pitch"
+  ]
+}

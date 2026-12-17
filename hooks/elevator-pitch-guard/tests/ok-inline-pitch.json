@@ -1,0 +1,16 @@
+{
+  "name": "accepts an inline body with a pitch",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr create --title x --body \"> **Elevator pitch** People can now do Y.\""
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  }
+}

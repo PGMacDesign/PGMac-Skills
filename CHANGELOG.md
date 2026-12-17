@@ -4,9 +4,10 @@ Newest first. Each entry names the skill and its new version.
 
 ## Unreleased
 
+- `pgmac-hook-elevator-pitch-guard` 0.1.0: reminds Claude to add an Elevator pitch line to every pull request it opens, or blocks the PR until it does (`PGMAC_ELEVATOR_PITCH`: optional by default, required, or off). Installing it also installs `pgmac-engineering`.
 - `feature-elevator-pitch` 0.1.0: turn a code change into a one-to-three sentence pitch that says who benefits and how.
 - Claude Code: install everything with `/plugin install pgmac-all@pgmac-skills`. The marketplace now needs Claude Code 2.1.79 or newer. The README now lists Claude Code first and opens both install routes.
-- The repo can now ship Claude Code hooks, each as its own `pgmac-hook-<name>` plugin. None ship yet.
+- The repo can now ship Claude Code hooks, each as its own `pgmac-hook-<name>` plugin.
 
 ## 2026-12-16
 

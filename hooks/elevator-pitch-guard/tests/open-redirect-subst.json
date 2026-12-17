@@ -1,0 +1,19 @@
+{
+  "name": "lets $(<file) through",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr create --title x --body \"$(<pr.md)\""
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  },
+  "files": {
+    "pr.md": "no pitch\n"
+  }
+}

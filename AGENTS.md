@@ -24,7 +24,7 @@ This is a public repository of Agent Skills and Claude Code hooks. Every commit 
 
 ## Hook rules
 
-- `hook.json` holds the metadata: `title`, `description` (at most 200 characters), `version` (semver), `status` (`beta` or `stable`), `license: MIT`, and optionally `pairs-with` (a skill the hook works with, cross-linked in the README) and `credits`.
+- `hook.json` holds the metadata: `title`, `description` (at most 200 characters), `version` (semver), `status` (`beta` or `stable`), `license: MIT`, and optionally `pairs-with` (a skill the hook works with, cross-linked in the README), `requires` (skills it needs; installing the hook also installs their domain plugins) and `credits`.
 - `hooks.json` holds the Claude Code hook config. The build copies it inline into the plugin's marketplace entry, because a marketplace entry can't point at a hooks file. Every command runs a file under `${CLAUDE_PLUGIN_ROOT}/hooks/<name>/`.
 - A hook fails open: on input it can't read, or anything unexpected, it exits 0 and lets the action through. On events that can block (PreToolUse, Stop, PreCompact and others in the hooks reference), exit code 2 blocks, and so does `python3` when it can't find its script, so a wrong path in `hooks.json` blocks every matching call. `check.mjs` refuses missing scripts, and the hook tests catch the rest. The test runner models only the events in its `EVENTS` table and counts only the decisions Claude Code honors for each. It follows current Claude Code: PreCompact blocking needs Claude Code 2.1.105 or newer, older than the marketplace minimum, so a hook that relies on it says so in its README.
 - A hook works standalone, like a skill. If it pairs with a skill, its messages name the skill and what to do when it's missing.

@@ -1,0 +1,16 @@
+{
+  "name": "accepts a heredoc with a quoted phrase and a pitch",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr create --title x --body \"$(cat <<'EOF'\n> **TLDR** Renames the \"Save draft\" button.\n\n> **Elevator pitch** People stop losing drafts.\nEOF\n)\""
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  }
+}

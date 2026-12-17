@@ -1,0 +1,17 @@
+{
+  "description": "Reminds Claude to add an elevator pitch to pull requests it opens, or blocks until it does.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/elevator-pitch-guard/guard.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

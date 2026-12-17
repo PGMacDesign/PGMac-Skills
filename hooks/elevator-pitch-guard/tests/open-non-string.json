@@ -1,0 +1,20 @@
+{
+  "name": "fails open on a non-string command",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": [
+        "gh",
+        "pr",
+        "create"
+      ]
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  }
+}

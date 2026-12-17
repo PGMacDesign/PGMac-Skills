@@ -115,7 +115,7 @@ for (const s of companions) {
 }
 
 // Hooks.
-const HOOK_META_FIELDS = ["title", "description", "version", "status", "license", "pairs-with", "credits"];
+const HOOK_META_FIELDS = ["title", "description", "version", "status", "license", "pairs-with", "requires", "credits"];
 if (existsSync(HOOKS_DIR)) {
   for (const f of readdirSync(HOOKS_DIR)) {
     if (statSync(join(HOOKS_DIR, f)).isDirectory() || f === ".DS_Store") continue; // Finder litter is gitignored
@@ -155,6 +155,12 @@ for (const h of hooks) {
       if (m.credits !== undefined && (typeof m.credits !== "string" || !m.credits.trim())) fail(`${where}/hook.json`, "credits must be a non-empty string");
       if (m["pairs-with"] !== undefined && !skills.some((s) => s.data?.name === m["pairs-with"]))
         fail(`${where}/hook.json`, `pairs-with "${m["pairs-with"]}" is not a skill under skills/`);
+      if (m.requires !== undefined) {
+        if (!Array.isArray(m.requires) || !m.requires.length) fail(`${where}/hook.json`, "requires must be a non-empty array of skill names");
+        else
+          for (const r of m.requires)
+            if (!skills.some((s) => s.data?.name === r)) fail(`${where}/hook.json`, `requires "${r}" is not a skill under skills/`);
+      }
     }
   }
 

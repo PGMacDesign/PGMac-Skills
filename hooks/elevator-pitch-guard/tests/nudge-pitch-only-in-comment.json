@@ -1,0 +1,16 @@
+{
+  "name": "a pitch inside an HTML comment doesn't count",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr create --title x --body \"Summary. <!-- > **Elevator pitch** example -->\""
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_contains": [
+      "being opened without"
+    ]
+  }
+}

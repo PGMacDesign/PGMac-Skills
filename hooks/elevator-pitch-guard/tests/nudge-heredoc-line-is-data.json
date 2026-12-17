@@ -1,0 +1,16 @@
+{
+  "name": "a heredoc line naming the PR command is data",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cat > notes.md <<'EOF'\ngh pr create --body x\nEOF\ngh pr create --title x --body 'Summary only.'"
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_contains": [
+      "being opened without"
+    ]
+  }
+}

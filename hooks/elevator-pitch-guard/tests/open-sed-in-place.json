@@ -1,0 +1,19 @@
+{
+  "name": "lets a body file edited with sed -i through",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "sed -i '' 's/old/new/' pr.md && gh pr create --title x -F pr.md"
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  },
+  "files": {
+    "pr.md": "old text\n"
+  }
+}

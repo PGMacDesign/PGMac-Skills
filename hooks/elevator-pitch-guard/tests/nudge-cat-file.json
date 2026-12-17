@@ -1,0 +1,19 @@
+{
+  "name": "nudges on a $(cat file) body with no pitch",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr create --title x --body \"$(cat notes/pr.md)\""
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_contains": [
+      "being opened without"
+    ]
+  },
+  "files": {
+    "notes/pr.md": "Summary only.\n"
+  }
+}

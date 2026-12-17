@@ -42,6 +42,13 @@ function groupByDomain(skills) {
 
 const validHooks = (hooks) => hooks.filter((h) => h.meta && h.config?.hooks);
 
+function requiredDomains(h, skills) {
+  const plugins = [...new Set((h.meta.requires ?? []).map((name) => skills.find((s) => s.data?.name === name)?.domain).filter(Boolean))]
+    .sort()
+    .map((d) => `${PLUGIN_PREFIX}${d}`);
+  return plugins.length ? { dependencies: plugins } : {};
+}
+
 export function renderMarketplace({ skills, companions, hooks } = loadRepo()) {
   const domainPlugins = groupByDomain(skills).map((g) => ({
     name: `${PLUGIN_PREFIX}${g.key}`,
@@ -65,6 +72,8 @@ export function renderMarketplace({ skills, companions, hooks } = loadRepo()) {
       .sort((a, b) => a.data.name.localeCompare(b.data.name))
       .map((c) => `./${c.dir}`),
     hooks: h.config.hooks,
+    // Installing the hook also installs the domain plugins of the skills it requires.
+    ...requiredDomains(h, skills),
   }));
 
   const bundles = [];

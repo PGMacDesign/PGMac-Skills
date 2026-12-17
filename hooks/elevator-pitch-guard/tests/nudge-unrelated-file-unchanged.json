@@ -1,0 +1,19 @@
+{
+  "name": "still reads a body file nothing in the command names",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "echo done && gh pr create --title t -F pr.md"
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_contains": [
+      "being opened without"
+    ]
+  },
+  "files": {
+    "pr.md": "old text, no pitch\n"
+  }
+}

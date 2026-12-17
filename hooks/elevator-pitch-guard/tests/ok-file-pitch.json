@@ -1,0 +1,19 @@
+{
+  "name": "accepts a body file with a pitch",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr create --title x --body-file pr.md"
+    }
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_excludes": [
+      "being opened without"
+    ]
+  },
+  "files": {
+    "pr.md": "> **TLDR** Adds X.\n\n> **Elevator pitch** People can now do Y.\n"
+  }
+}

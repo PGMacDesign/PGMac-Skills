@@ -18,7 +18,18 @@
         "pgmac-cooking",
         "pgmac-design",
         "pgmac-engineering",
-        "pgmac-media"
+        "pgmac-media",
+        "pgmac-hook-elevator-pitch-guard"
+      ]
+    },
+    {
+      "name": "pgmac-hooks",
+      "description": "Every hook in this marketplace, with no skill domains.",
+      "source": "./",
+      "strict": false,
+      "skills": [],
+      "dependencies": [
+        "pgmac-hook-elevator-pitch-guard"
       ]
     },
     {
@@ -58,6 +69,30 @@
       "strict": false,
       "skills": [
         "./skills/media/youtube-qa"
+      ]
+    },
+    {
+      "name": "pgmac-hook-elevator-pitch-guard",
+      "description": "Reminds Claude to put an Elevator pitch line in every pull request it opens, or blocks the PR until it does. Best-effort.",
+      "source": "./",
+      "strict": false,
+      "skills": [],
+      "hooks": {
+        "PreToolUse": [
+          {
+            "matcher": "Bash",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/elevator-pitch-guard/guard.py\"",
+                "timeout": 10
+              }
+            ]
+          }
+        ]
+      },
+      "dependencies": [
+        "pgmac-engineering"
       ]
     }
   ]
