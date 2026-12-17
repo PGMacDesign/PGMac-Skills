@@ -1,0 +1,5 @@
+{
+  "name": "allows a command without the marker",
+  "input": {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "echo hello"}},
+  "expect": {"outcome": "allow"}
+}

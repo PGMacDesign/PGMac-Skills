@@ -9,6 +9,19 @@
   },
   "plugins": [
     {
+      "name": "pgmac-all",
+      "description": "Everything in this marketplace: every skill domain and every hook, installed in one step.",
+      "source": "./",
+      "strict": false,
+      "skills": [],
+      "dependencies": [
+        "pgmac-cooking",
+        "pgmac-design",
+        "pgmac-engineering",
+        "pgmac-media"
+      ]
+    },
+    {
       "name": "pgmac-cooking",
       "description": "Skills for the kitchen: capturing, cleaning up and printing recipes, and more to come.",
       "source": "./",

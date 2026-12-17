@@ -7,10 +7,17 @@ import YAML from "yaml";
 export const ROOT = fileURLToPath(new URL("..", import.meta.url));
 export const SKILLS_DIR = join(ROOT, "skills");
 export const DOMAINS_FILE = join(SKILLS_DIR, "domains.json");
+export const HOOKS_DIR = join(ROOT, "hooks");
 
 export const REPO = "PGMacDesign/PGMac-Skills";
 export const MARKETPLACE_NAME = "pgmac-skills";
 export const PLUGIN_PREFIX = "pgmac-";
+export const HOOK_PLUGIN_PREFIX = `${PLUGIN_PREFIX}hook-`;
+// Generated bundles. A domain may never take one of these names, or start with
+// `hook-`, because its plugin name would collide with a bundle or a hook.
+export const ALL_PLUGIN = `${PLUGIN_PREFIX}all`;
+export const HOOKS_PLUGIN = `${PLUGIN_PREFIX}hooks`;
+export const RESERVED_DOMAINS = ["all", "hooks"];
 export const OWNER = { name: "PGMacDesign", email: "skills@pgmacdesign.com" };
 
 // Fields the Agent Skills spec allows. The Claude app rejects anything else on
@@ -69,8 +76,8 @@ export function loadDomains() {
   return JSON.parse(readFileSync(DOMAINS_FILE, "utf8"));
 }
 
-// Every SKILL.md under skills/, at any depth. The check rejects any that are not
-// exactly skills/<domain>/<skill>/SKILL.md.
+// Every SKILL.md under a folder, at any depth. The check rejects any that are
+// not at an allowed depth.
 export function findSkillFiles(dir = SKILLS_DIR) {
   const out = [];
   if (!existsSync(dir)) return out;
@@ -82,20 +89,58 @@ export function findSkillFiles(dir = SKILLS_DIR) {
   return out.sort();
 }
 
-export function loadSkills() {
-  return findSkillFiles().map((file) => {
-    const rel = relative(ROOT, file).split("\\").join("/");
-    const segs = rel.split("/");
-    const skill = { file, rel, dir: segs.slice(0, -1).join("/"), domain: segs[1], folder: segs[segs.length - 2], depthOk: segs.length === 4 };
-    try {
-      Object.assign(skill, parseFrontmatter(readFileSync(file, "utf8")));
-    } catch (e) {
-      skill.parseError = e.message;
-    }
-    return skill;
-  });
+const relPath = (file) => relative(ROOT, file).split("\\").join("/");
+
+function loadSkillFile(file, fields) {
+  const rel = relPath(file);
+  const segs = rel.split("/");
+  const skill = { file, rel, dir: segs.slice(0, -1).join("/"), folder: segs[segs.length - 2], ...fields(segs) };
+  try {
+    Object.assign(skill, parseFrontmatter(readFileSync(file, "utf8")));
+  } catch (e) {
+    skill.parseError = e.message;
+  }
+  return skill;
 }
 
+// Domain skills: skills/<domain>/<skill>/SKILL.md.
+export function loadSkills() {
+  return findSkillFiles().map((file) => loadSkillFile(file, (segs) => ({ domain: segs[1], depthOk: segs.length === 4 })));
+}
+
+// A hook's companion skills: hooks/<hook>/skills/<skill>/SKILL.md. They ship
+// only in that hook's plugin, never in a domain plugin.
+export function loadCompanionSkills() {
+  return findSkillFiles(HOOKS_DIR).map((file) =>
+    loadSkillFile(file, (segs) => ({ hook: segs[1], depthOk: segs.length === 5 && segs[2] === "skills" })),
+  );
+}
+
+// Every folder under hooks/. Each holds hook.json (metadata), hooks.json (the
+// Claude Code hook config its plugin loads), README.md, its scripts and tests/.
+export function loadHooks() {
+  if (!existsSync(HOOKS_DIR)) return [];
+  return readdirSync(HOOKS_DIR)
+    .filter((f) => statSync(join(HOOKS_DIR, f)).isDirectory())
+    .sort()
+    .map((name) => {
+      const dir = `hooks/${name}`;
+      const hook = { name, dir, plugin: `${HOOK_PLUGIN_PREFIX}${name}` };
+      const metaFile = join(ROOT, dir, "hook.json");
+      try {
+        hook.meta = JSON.parse(readFileSync(metaFile, "utf8"));
+      } catch (e) {
+        hook.parseError = existsSync(metaFile) ? `hook.json does not parse: ${e.message}` : "hook.json is missing";
+      }
+      const configFile = join(ROOT, dir, "hooks.json");
+      try {
+        hook.config = JSON.parse(readFileSync(configFile, "utf8"));
+      } catch (e) {
+        hook.configError = existsSync(configFile) ? `hooks.json does not parse: ${e.message}` : "hooks.json is missing";
+      }
+      return hook;
+    });
+}
 
 export function compareSemver(a, b) {
   const pa = a.split(".").map(Number);

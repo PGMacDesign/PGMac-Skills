@@ -9,18 +9,6 @@ A skill is a folder of instructions Claude loads when a task calls for it. Insta
 Pick one route per skill. Installing the same skill two ways gives you duplicate copies.
 
 <details open>
-<summary><b>Claude app (desktop or web)</b></summary>
-
-1. In the skill tables below, click **Download** next to the skill you want.
-2. In the Claude app, click **Plugins** in the sidebar, then **Add**, then **Upload plugin**, and pick the ZIP.
-
-Step by step: [Installing a skill in the Claude app](docs/install-claude-app.md).
-
-Skills marked "Claude Code only" need a terminal on your computer and won't run in the app.
-
-</details>
-
-<details>
 <summary><b>Claude Code</b></summary>
 
 Add this repo as a plugin marketplace once:
@@ -29,13 +17,35 @@ Add this repo as a plugin marketplace once:
 /plugin marketplace add PGMacDesign/PGMac-Skills
 ```
 
-Then install the domains you want. Each domain is its own plugin, so you only get what you install:
+Install everything, every skill domain and every hook, in one step:
+
+```
+/plugin install pgmac-all@pgmac-skills
+```
+
+Or pick what you want. Each domain and each hook is its own plugin, so you only get what you install:
 
 ```
 /plugin install pgmac-cooking@pgmac-skills
 ```
 
-Get updates with `/plugin marketplace update pgmac-skills`.
+To keep everything but one piece: uninstall `pgmac-all`, then disable the plugin you don't want. The rest stay installed. Don't run `claude plugin prune` after that, because it removes everything `pgmac-all` brought in.
+
+Get updates with `/plugin marketplace update pgmac-skills`. If you installed `pgmac-all`, also run `claude plugin update pgmac-all@pgmac-skills` in a terminal, which installs any domains and hooks added since you installed it.
+
+</details>
+
+<details open>
+<summary><b>Claude app (desktop or web)</b></summary>
+
+The app takes one skill at a time, so there's no install-everything here.
+
+1. In the skill tables below, click **Download** next to the skill you want.
+2. In the Claude app, click **Plugins** in the sidebar, then **Add**, then **Upload plugin**, and pick the ZIP.
+
+Step by step: [Installing a skill in the Claude app](docs/install-claude-app.md).
+
+Skills marked "Claude Code only" need a terminal on your computer and won't run in the app. Hooks are Claude Code only.
 
 </details>
 
@@ -102,13 +112,17 @@ Claude Code: `/plugin install pgmac-media@pgmac-skills`
 
 **Status:** `stable` skills are ones I rely on. `beta` skills work but may still change shape.
 
+<!-- BEGIN GENERATED HOOKS: edit with `npm run build`, not by hand -->
+
+<!-- END GENERATED HOOKS -->
+
 ## Contributing
 
 Ideas, bug reports and new skills are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Security
 
-Skills run with the same permissions as your agent. Read a skill before you install it. Any script a skill runs is named in its `SKILL.md`. To report a problem, see [SECURITY.md](SECURITY.md).
+Skills run with the same permissions as your agent. Read a skill before you install it. Any script a skill runs is named in its `SKILL.md`. Hooks run on their own, without being asked, on every tool call or event they match, so read a hook's README before you install it. To report a problem, see [SECURITY.md](SECURITY.md).
 
 ## License
 

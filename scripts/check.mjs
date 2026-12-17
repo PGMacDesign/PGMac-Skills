@@ -1,8 +1,11 @@
-// Validates every skill and the generated files. Exits 1 on any problem.
+// Validates every skill, every hook and the generated files. Exits 1 on any problem.
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
+  ROOT,
   SKILLS_DIR,
+  HOOKS_DIR,
+  RESERVED_DOMAINS,
   SPEC_FIELDS,
   CLAUDE_CODE_FIELDS,
   STATUSES,
@@ -10,18 +13,18 @@ import {
   SEMVER,
   NAME_RE,
   loadDomains,
-  loadSkills,
   stripToSpec,
   DESCRIPTION_MAX,
   LISTING_MAX,
 } from "./lib.mjs";
-import { README_FILE, MARKETPLACE_FILE, renderMarketplace, renderReadme } from "./generate.mjs";
+import { README_FILE, MARKETPLACE_FILE, loadRepo, renderMarketplace, renderReadme } from "./generate.mjs";
 
 const errors = [];
 const fail = (where, msg) => errors.push(`${where}: ${msg}`);
 
 const domains = loadDomains();
-const skills = loadSkills();
+const repo = loadRepo();
+const { skills, companions, hooks } = repo;
 
 // Domains: every folder under skills/ is declared, every declared domain has a folder.
 const folders = existsSync(SKILLS_DIR) ? readdirSync(SKILLS_DIR).filter((f) => statSync(join(SKILLS_DIR, f)).isDirectory()) : [];
@@ -29,6 +32,8 @@ for (const f of folders) if (!(f in domains)) fail(`skills/${f}`, "domain folder
 for (const [key, d] of Object.entries(domains)) {
   if (!folders.includes(key)) fail("skills/domains.json", `domain "${key}" has no folder (create a domain only when its first skill lands)`);
   if (!NAME_RE.test(key)) fail("skills/domains.json", `domain "${key}" must be lowercase kebab-case`);
+  if (RESERVED_DOMAINS.includes(key) || key.startsWith("hook-"))
+    fail("skills/domains.json", `domain "${key}" would collide with a generated bundle or a hook plugin (reserved: ${RESERVED_DOMAINS.join(", ")}, and any name starting with "hook-")`);
   if (!d || typeof d.title !== "string" || typeof d.description !== "string") fail("skills/domains.json", `domain "${key}" needs a string "title" and "description"`);
 }
 
@@ -44,15 +49,15 @@ function checkSpec(where, data) {
 }
 
 const seen = new Map();
-for (const s of skills) {
+function checkSkill(s, depthRule) {
   const where = s.rel;
   if (!s.depthOk) {
-    fail(where, "skills must live at skills/<domain>/<skill>/SKILL.md");
-    continue;
+    fail(where, depthRule);
+    return;
   }
   if (s.parseError) {
     fail(where, `frontmatter does not parse: ${s.parseError}`);
-    continue;
+    return;
   }
   const d = s.data;
 
@@ -102,11 +107,98 @@ for (const s of skills) {
   checkSpec(`${where} (Claude app ZIP)`, stripToSpec(d));
 }
 
+for (const s of skills) checkSkill(s, "skills must live at skills/<domain>/<skill>/SKILL.md");
+for (const s of companions) {
+  checkSkill(s, "a hook's companion skills must live at hooks/<hook>/skills/<skill>/SKILL.md");
+  // Hooks are Claude Code only, so a skill that ships inside a hook plugin is too.
+  if (s.data && s.data.metadata?.["claude-app"] !== "no") fail(s.rel, 'a companion skill ships only in its hook plugin, so metadata.claude-app must be "no"');
+}
+
+// Hooks.
+const HOOK_META_FIELDS = ["title", "description", "version", "status", "license", "pairs-with", "credits"];
+if (existsSync(HOOKS_DIR)) {
+  for (const f of readdirSync(HOOKS_DIR)) {
+    if (statSync(join(HOOKS_DIR, f)).isDirectory()) continue;
+    // Every plugin uses the repo root as its source and Claude Code loads
+    // ./hooks/hooks.json by default, so a file here would load into every plugin.
+    fail(`hooks/${f}`, "only hook folders belong directly in hooks/ (a hooks/hooks.json here would load into every plugin)");
+  }
+}
+
+function walk(dir) {
+  return readdirSync(dir).flatMap((f) => {
+    const p = join(dir, f);
+    return statSync(p).isDirectory() ? walk(p) : [p];
+  });
+}
+
+for (const h of hooks) {
+  const where = h.dir;
+  const abs = join(ROOT, h.dir);
+  if (h.name.length > 64 || !NAME_RE.test(h.name)) fail(where, `hook folder "${h.name}" must be 1-64 chars of lowercase letters, digits and single hyphens`);
+  if (/anthropic|claude/.test(h.name)) fail(where, `hook name "${h.name}" must not contain "anthropic" or "claude"`);
+  if (h.parseError) fail(`${where}/hook.json`, h.parseError);
+  else {
+    const m = h.meta;
+    if (!m || typeof m !== "object" || Array.isArray(m)) fail(`${where}/hook.json`, "must be a JSON object");
+    else {
+      for (const key of Object.keys(m)) if (!HOOK_META_FIELDS.includes(key)) fail(`${where}/hook.json`, `unknown field "${key}" (allowed: ${HOOK_META_FIELDS.join(", ")})`);
+      if (typeof m.title !== "string" || !m.title.trim()) fail(`${where}/hook.json`, "title is required");
+      if (typeof m.description !== "string" || !m.description.trim()) fail(`${where}/hook.json`, "description is required");
+      else {
+        if (m.description.length > DESCRIPTION_MAX) fail(`${where}/hook.json`, `description is ${m.description.length} chars (max ${DESCRIPTION_MAX}, same as skills)`);
+        if (/<\/?[a-zA-Z][^>]*>/.test(m.description)) fail(`${where}/hook.json`, "description must not contain XML or HTML tags");
+      }
+      if (typeof m.version !== "string" || !SEMVER.test(m.version)) fail(`${where}/hook.json`, 'version must be a semver string like "0.1.0"');
+      if (!STATUSES.includes(m.status)) fail(`${where}/hook.json`, `status must be one of: ${STATUSES.join(", ")}`);
+      if (m.license !== "MIT") fail(`${where}/hook.json`, 'license must be "MIT"');
+      if (m.credits !== undefined && (typeof m.credits !== "string" || !m.credits.trim())) fail(`${where}/hook.json`, "credits must be a non-empty string");
+      if (m["pairs-with"] !== undefined && !skills.some((s) => s.data?.name === m["pairs-with"]))
+        fail(`${where}/hook.json`, `pairs-with "${m["pairs-with"]}" is not a skill under skills/`);
+    }
+  }
+
+  if (!existsSync(join(abs, "README.md"))) fail(where, "README.md is required (what the hook does, why, and how to turn it off)");
+
+  // hooks.json: the hook config, copied inline into the hook's marketplace entry.
+  if (h.configError) fail(where, h.configError);
+  else {
+    const events = h.config?.hooks;
+    if (!events || typeof events !== "object" || Array.isArray(events) || !Object.keys(events).length)
+      fail(`${where}/hooks.json`, 'needs a top-level "hooks" object keyed by event name');
+    else {
+      // Commands must run the hook's own files, through the plugin root, so the
+      // plugin works wherever Claude Code installs it.
+      const own = "${CLAUDE_PLUGIN_ROOT}/" + h.dir + "/";
+      for (const [event, groups] of Object.entries(events)) {
+        if (!Array.isArray(groups)) {
+          fail(`${where}/hooks.json`, `hooks.${event} must be an array`);
+          continue;
+        }
+        for (const g of groups) {
+          if (!g || typeof g !== "object" || !Array.isArray(g.hooks)) {
+            fail(`${where}/hooks.json`, `each group in hooks.${event} needs a "hooks" array`);
+            continue;
+          }
+          for (const cmd of g.hooks)
+            if (cmd?.type === "command" && !String(cmd.command ?? "").includes(own))
+              fail(`${where}/hooks.json`, `hooks.${event} command must run a file under "${own}"`);
+        }
+      }
+    }
+  }
+
+  // Tests: JSON cases or Python unittest files, run by scripts/run-hook-tests.py.
+  const testsDir = join(abs, "tests");
+  const tests = existsSync(testsDir) ? walk(testsDir).filter((p) => /\.json$/.test(p) || /(^|\/)test_[^/]*\.py$/.test(p)) : [];
+  if (!tests.length) fail(where, "tests/ needs at least one case (*.json) or unittest file (test_*.py)");
+}
+
 // Generated files must match what `npm run build` would write.
 try {
   const marketplace = existsSync(MARKETPLACE_FILE) ? readFileSync(MARKETPLACE_FILE, "utf8") : "";
-  if (marketplace !== renderMarketplace(skills)) fail(".claude-plugin/marketplace.json", "out of date, run `npm run build`");
-  if (readFileSync(README_FILE, "utf8") !== renderReadme(skills)) fail("README.md", "skill tables are out of date, run `npm run build`");
+  if (marketplace !== renderMarketplace(repo)) fail(".claude-plugin/marketplace.json", "out of date, run `npm run build`");
+  if (readFileSync(README_FILE, "utf8") !== renderReadme(repo)) fail("README.md", "skill or hook tables are out of date, run `npm run build`");
 } catch (e) {
   fail("generated files", e.message);
 }
@@ -115,4 +207,4 @@ if (errors.length) {
   console.error(`check: ${errors.length} problem(s)\n` + errors.map((e) => `  - ${e}`).join("\n"));
   process.exit(1);
 }
-console.log(`check: ${skills.length} skill(s) in ${Object.keys(domains).length} domain(s), all good`);
+console.log(`check: ${skills.length} skill(s) in ${Object.keys(domains).length} domain(s), ${hooks.length} hook(s), all good`);

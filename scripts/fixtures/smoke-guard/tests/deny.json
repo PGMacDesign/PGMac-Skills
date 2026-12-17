@@ -1,0 +1,5 @@
+{
+  "name": "denies a command with the marker",
+  "input": {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "echo smoke-deny"}},
+  "expect": {"outcome": "deny", "message_contains": ["smoke-guard blocked"]}
+}

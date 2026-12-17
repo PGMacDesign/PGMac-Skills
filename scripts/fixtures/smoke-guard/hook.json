@@ -1,0 +1,8 @@
+{
+  "title": "Smoke guard",
+  "description": "Test fixture: denies Bash commands that contain the word smoke-deny. Copied into a temporary repo by the smoke test, never shipped.",
+  "version": "0.1.0",
+  "status": "beta",
+  "license": "MIT",
+  "pairs-with": "derive-invariants"
+}

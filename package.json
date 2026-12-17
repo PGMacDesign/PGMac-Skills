@@ -9,10 +9,12 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "check": "node scripts/check.mjs && node scripts/lint-prose.mjs",
+    "check": "node scripts/check.mjs && node scripts/lint-prose.mjs && python3 scripts/run-hook-tests.py",
     "check:version": "node scripts/check-version-bump.mjs",
     "zip": "node scripts/build-zips.mjs",
-    "validate": "claude plugin validate . --strict"
+    "validate": "claude plugin validate . --strict",
+    "test:hooks": "python3 scripts/run-hook-tests.py",
+    "smoke": "node scripts/smoke-install.mjs"
   },
   "devDependencies": {
     "yaml": "2.9.1"

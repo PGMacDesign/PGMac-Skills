@@ -1,4 +1,5 @@
-// Fails if a skill folder changed since <base> without a metadata.version bump.
+// Fails if a skill folder changed since <base> without a metadata.version bump,
+// or a hook folder changed without a version bump in its hook.json.
 // Usage: node scripts/check-version-bump.mjs <base-ref>
 // CI passes the PR base branch, or the pre-push commit on main. With no base
 // (first push, local run without an argument) there is nothing to compare.
@@ -23,31 +24,43 @@ try {
   process.exit(1);
 }
 
-const changed = git("diff", "--name-only", `${mergeBase}`, "HEAD", "--", "skills/").split("\n").filter(Boolean);
-const skillDirs = [...new Set(changed.map((p) => p.split("/")).filter((s) => s.length >= 4).map((s) => s.slice(0, 3).join("/")))];
+const changed = git("diff", "--name-only", `${mergeBase}`, "HEAD", "--", "skills/", "hooks/").split("\n").filter(Boolean);
+const parts = changed.map((p) => p.split("/"));
+// Domain skills (skills/<domain>/<skill>/...) and a hook's companion skills
+// (hooks/<hook>/skills/<skill>/...) carry metadata.version in SKILL.md.
+const skillDirs = [
+  ...new Set([
+    ...parts.filter((s) => s[0] === "skills" && s.length >= 4).map((s) => s.slice(0, 3).join("/")),
+    ...parts.filter((s) => s[0] === "hooks" && s[2] === "skills" && s.length >= 5).map((s) => s.slice(0, 4).join("/")),
+  ]),
+];
+// Any change in a hook folder, its companion skills included, bumps hook.json.
+const hookDirs = [...new Set(parts.filter((s) => s[0] === "hooks" && s.length >= 3).map((s) => s.slice(0, 2).join("/")))];
 
 const errors = [];
-for (const dir of skillDirs) {
-  const file = `${dir}/SKILL.md`;
-  if (!existsSync(join(ROOT, file))) continue; // skill deleted
+function compare(dir, file, readVersion, field) {
+  if (!existsSync(join(ROOT, file))) return; // deleted
   let before;
   try {
     before = git("show", `${mergeBase}:${file}`);
   } catch {
-    continue; // new skill
+    return; // new
   }
   try {
-    const oldV = String(parseFrontmatter(before).data?.metadata?.version ?? "");
-    const newV = String(parseFrontmatter(readFileSync(join(ROOT, file), "utf8")).data?.metadata?.version ?? "");
-    if (!SEMVER.test(oldV) || !SEMVER.test(newV)) continue; // check.mjs reports malformed versions
-    if (compareSemver(newV, oldV) <= 0) errors.push(`${dir}: changed but metadata.version is still ${newV} (was ${oldV}), bump it`);
+    const oldV = String(readVersion(before) ?? "");
+    const newV = String(readVersion(readFileSync(join(ROOT, file), "utf8")) ?? "");
+    if (!SEMVER.test(oldV) || !SEMVER.test(newV)) return; // check.mjs reports malformed versions
+    if (compareSemver(newV, oldV) <= 0) errors.push(`${dir}: changed but ${field} is still ${newV} (was ${oldV}), bump it`);
   } catch (e) {
     errors.push(`${dir}: ${e.message}`);
   }
 }
 
+for (const dir of skillDirs) compare(dir, `${dir}/SKILL.md`, (t) => parseFrontmatter(t).data?.metadata?.version, "metadata.version");
+for (const dir of hookDirs) compare(dir, `${dir}/hook.json`, (t) => JSON.parse(t).version, "hook.json version");
+
 if (errors.length) {
   console.error("check-version-bump:\n" + errors.map((e) => `  - ${e}`).join("\n"));
   process.exit(1);
 }
-console.log(`check-version-bump: ${skillDirs.length} changed skill(s) since ${base}, versions OK`);
+console.log(`check-version-bump: ${skillDirs.length} changed skill(s) and ${hookDirs.length} changed hook(s) since ${base}, versions OK`);
