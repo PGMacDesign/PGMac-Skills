@@ -1,0 +1,16 @@
+{
+  "description": "Test fixture for scripts/smoke-install.mjs.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/smoke-guard/guard.py\""
+          }
+        ]
+      }
+    ]
+  }
+}

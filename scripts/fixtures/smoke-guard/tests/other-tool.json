@@ -1,0 +1,5 @@
+{
+  "name": "never runs for tools other than Bash",
+  "input": {"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "smoke-deny"}},
+  "expect": {"outcome": "none"}
+}

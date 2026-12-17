@@ -1,0 +1,15 @@
+{
+  "name": "fails open on a command that is not a string",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": [
+        "smoke-deny"
+      ]
+    }
+  },
+  "expect": {
+    "outcome": "allow"
+  }
+}

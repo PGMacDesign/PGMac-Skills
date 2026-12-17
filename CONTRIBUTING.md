@@ -25,9 +25,13 @@ Expect changes. I usually rework a contributed skill before merging it, sometime
 
 [AGENTS.md](AGENTS.md) has the full rules. They apply to people as much as to agents.
 
-## Changing a skill
+## Building a hook
 
-Bump `metadata.version` in the skill's frontmatter (patch for fixes, minor for new behavior, major for anything that changes how people use it) and add a line to [CHANGELOG.md](CHANGELOG.md). CI checks the version bump.
+Hooks are Claude Code only, and each one ships as its own plugin. Create `hooks/<your-hook-name>/` following [templates/hook/README.md](templates/hook/README.md), with tests that cover both what the hook blocks and what it lets through. Then run `npm run build`, `npm run check` and `npm run smoke`.
+
+## Changing a skill or hook
+
+Bump `metadata.version` in the skill's frontmatter, or `version` in the hook's `hook.json` (patch for fixes, minor for new behavior, major for anything that changes how people use it) and add a line to [CHANGELOG.md](CHANGELOG.md). CI checks the version bump.
 
 ## Before you open a PR
 

@@ -24,7 +24,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Skills, generated files and prose
+      - name: Skills, hooks, generated files, prose and hook tests
         run: npm run check
 
       - name: Version bumps
@@ -39,6 +39,38 @@ jobs:
       # CI red with no change here. Bump deliberately.
       - name: Plugin manifest
         run: npx --yes @anthropic-ai/claude-code@2.1.348 plugin validate . --strict
+
+  # Installs the plugins for real, with a fixture hook, into a throwaway Claude
+  # Code config. Its own job, and not a required check, so a CLI change that
+  # breaks the install path shows up here without blocking unrelated PRs.
+  smoke:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest CLI that installs pgmac-all's dependencies (the README
+          # states it). It lacks `validate --strict` and `plugin details`.
+          - cli: 2.1.79
+            args: --basic
+          # Same pin as the manifest check above. Bump both together.
+          - cli: 2.1.348
+            args: ""
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Claude Code CLI
+        run: npm install --global "@anthropic-ai/claude-code@${{ matrix.cli }}"
+
+      - name: Install smoke test
+        run: node scripts/smoke-install.mjs ${{ matrix.args }}
 
   # Its own job so a failure in the checks above never skips the scan. Runs the
   # gitleaks CLI over the whole history on every run: the repo is small, and the
