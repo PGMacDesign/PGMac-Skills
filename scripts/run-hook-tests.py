@@ -8,7 +8,7 @@ A hook's tests live in hooks/<name>/tests/ and come in two kinds:
   event and matcher fit the input, runs them through the shell with
   CLAUDE_PLUGIN_ROOT set to the repo root, and compares the outcome. That
   tests the wiring in hooks.json as well as the script.
-- Python unittest files (test_*.py), for hooks whose behavior depends on state
+- Python unittest files (test_*.py, directly in tests/), for hooks whose behavior depends on state
   that a single input can't set up.
 
 Both run with HOME and the working directory pointed at fresh temporary
@@ -188,7 +188,7 @@ def run_unittests(hook_dir):
         home, work = Path(tmp) / "home", Path(tmp) / "work"
         home.mkdir()
         work.mkdir()
-        env = {**os.environ, "HOME": str(home), "CLAUDE_PLUGIN_ROOT": str(ROOT), "PYTHONPATH": str(hook_dir)}
+        env = {**os.environ, "HOME": str(home), "CLAUDE_PLUGIN_ROOT": str(ROOT), "PYTHONPATH": os.pathsep.join(x for x in (str(hook_dir), os.environ.get("PYTHONPATH")) if x)}
         proc = subprocess.run(
             [sys.executable, "-m", "unittest", "discover", "-s", str(hook_dir / "tests"), "-p", "test_*.py"],
             cwd=work,
@@ -214,6 +214,10 @@ def main(argv):
             print(f"FAIL {rel}: hooks.json: {e}")
             failures += 1
             continue
+        if not isinstance(config, dict):
+            print(f"FAIL {rel}: hooks.json must be a JSON object")
+            failures += 1
+            continue
         tests_dir = hook_dir / "tests"
         for case_file in sorted(tests_dir.rglob("*.json")) if tests_dir.is_dir() else []:
             total += 1
@@ -221,7 +225,8 @@ def main(argv):
             if not ok:
                 failures += 1
                 print(f"FAIL {rel}: {name}: {detail}")
-        if tests_dir.is_dir() and any(tests_dir.rglob("test_*.py")):
+        # unittest discovery looks only at the top of tests/, so only files there count.
+        if tests_dir.is_dir() and any(tests_dir.glob("test_*.py")):
             total += 1
             ok, detail = run_unittests(hook_dir)
             if not ok:

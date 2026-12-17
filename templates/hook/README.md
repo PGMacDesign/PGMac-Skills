@@ -10,7 +10,7 @@ A hook is a folder at `hooks/<name>/` and ships as its own plugin, `pgmac-hook-<
 | `hooks.json` | yes | The Claude Code hook config, a top-level `"hooks"` object keyed by event name. The build copies it into the plugin's marketplace entry. |
 | `README.md` | yes | What the hook does, why, and how to turn it off. |
 | The script | yes | Whatever `hooks.json` runs. Every command runs a file under `${CLAUDE_PLUGIN_ROOT}/hooks/<name>/`. |
-| `tests/` | yes | JSON cases, `test_*.py` unittest files, or both. `scripts/run-hook-tests.py` explains the case format. |
+| `tests/` | yes | JSON cases, `test_*.py` unittest files directly in `tests/`, or both. `scripts/run-hook-tests.py` explains the case format. |
 | `skills/<skill>/SKILL.md` | no | Companion skills that ship only in this hook's plugin, such as setup or diagnostics. Same rules as any skill, with `metadata.claude-app: "no"`. |
 
 ## `hook.json`

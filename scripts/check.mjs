@@ -190,8 +190,11 @@ for (const h of hooks) {
 
   // Tests: JSON cases or Python unittest files, run by scripts/run-hook-tests.py.
   const testsDir = join(abs, "tests");
-  const tests = existsSync(testsDir) ? walk(testsDir).filter((p) => /\.json$/.test(p) || /(^|\/)test_[^/]*\.py$/.test(p)) : [];
-  if (!tests.length) fail(where, "tests/ needs at least one case (*.json) or unittest file (test_*.py)");
+  // JSON cases may sit in subfolders; unittest discovery only reads the top of tests/.
+  const tests = existsSync(testsDir)
+    ? [...walk(testsDir).filter((p) => /\.json$/.test(p)), ...readdirSync(testsDir).filter((f) => /^test_.*\.py$/.test(f))]
+    : [];
+  if (!tests.length) fail(where, "tests/ needs at least one case (*.json) or unittest file (test_*.py directly in tests/)");
 }
 
 // Generated files must match what `npm run build` would write.
