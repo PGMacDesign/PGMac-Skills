@@ -11,7 +11,8 @@ acts according to PGMAC_ELEVATOR_PITCH, set in Claude Code's settings:
 
 This is a best-effort reminder. It reads the command as shell, so only a real
 `gh pr create` counts, and it checks only a body it can be sure of: literal
---body text, a quoted heredoc, --body "$(cat file)", or --body-file. Anything
+--body text, a heredoc with nothing for the shell to expand, --body
+"$(cat file)", or --body-file. Anything
 else lets the command through untouched: no body, a body built from a variable
 or other shell expansion, a body file written earlier in the same command or
 reached through a `cd`, --body-file -, an unreadable file, quoting it can't

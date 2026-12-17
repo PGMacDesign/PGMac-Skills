@@ -1,6 +1,6 @@
 # Elevator pitch guard
 
-A Claude Code hook that makes sure every pull request Claude opens says who it helps and why, in an `> **Elevator pitch**` line.
+A Claude Code hook that reminds Claude to say who a pull request helps and why, in an `> **Elevator pitch**` line, whenever it opens one. Set to `required`, it blocks the PR until the line is there.
 
 ## What it does
 
@@ -11,6 +11,8 @@ When Claude runs `gh pr create` and the PR body has no `**Elevator pitch**` line
 | `optional` (default) | The PR goes ahead, and Claude is told to add the pitch to it right after. |
 | `required` | The command is blocked until the body has the pitch. |
 | `off` | Nothing. |
+
+Any other value counts as `optional`. The pitch line can sit anywhere in the body, any capitalization counts, and a line inside an HTML comment (`<!-- ... -->`) doesn't.
 
 It applies to every pull request Claude opens, in every repository. Installing the hook is the opt-in.
 
@@ -35,7 +37,7 @@ Put it in `~/.claude/settings.json` to apply everywhere, or in a repository's `.
 The hook reads the command before it runs, so it can only check a body it can see. It reads the command as shell, so only a real `gh pr create` counts; a command that merely mentions it, like an `echo`, is left alone. It checks:
 
 - literal text passed with `--body` or `-b`
-- a quoted heredoc: `--body "$(cat <<'EOF' ... EOF)"`
+- a heredoc, `--body "$(cat <<'EOF' ... EOF)"`, when its delimiter is quoted or its text has no `$` or backticks for the shell to expand
 - `--body "$(cat file)"`
 - `--body-file` or `-F`
 
