@@ -48,7 +48,9 @@ HOOKS_DIR = ROOT / "hooks"
 DEFAULT_TIMEOUT = 60
 
 # Which input field each event's matcher is compared against. Events not
-# listed here run every group regardless of matcher.
+# listed here run every group regardless of matcher, as Claude Code does for
+# events without matcher support (Stop, UserPromptSubmit and others). Add an
+# event here before testing a hook that relies on its matcher.
 MATCHER_FIELD = {
     "PreToolUse": "tool_name",
     "PostToolUse": "tool_name",
@@ -65,15 +67,26 @@ MATCHER_FIELD = {
 SEVERITY = ["deny", "ask", "error", "allow", "none"]
 
 
+EXACT_MATCHER = re.compile(r"[A-Za-z0-9_|,\s]+")
+
+
 def matches(matcher, value):
+    """Claude Code's matcher rules: "*", "" or no matcher match everything; a
+    matcher of only letters, digits, "_", "|", "," and spaces is a list of exact
+    names; anything else is a regex that may match anywhere in the value (so
+    `Edit.*` also matches `NotebookEdit`). Python's re stands in for JavaScript's
+    RegExp, which agree on the patterns hooks use."""
     if matcher in (None, "", "*"):
         return True
     if value is None:
         return False
+    value = str(value)
+    if EXACT_MATCHER.fullmatch(matcher):
+        return value in {m.strip() for m in re.split(r"[|,]", matcher) if m.strip()}
     try:
-        return re.fullmatch(matcher, str(value)) is not None
+        return re.search(matcher, value) is not None
     except re.error:
-        return matcher == value
+        return False
 
 
 def outcome_of(proc):
@@ -95,6 +108,11 @@ def outcome_of(proc):
             specific = {}
         decision = specific.get("permissionDecision")
         reason = specific.get("permissionDecisionReason") or data.get("reason") or data.get("stopReason") or ""
+        # PermissionRequest answers with a nested decision: {"behavior": "allow"|"deny", "message": ...}.
+        nested = specific.get("decision")
+        if isinstance(nested, dict) and nested.get("behavior") in ("allow", "deny"):
+            decision = nested["behavior"]
+            reason = nested.get("message") or reason
         context = specific.get("additionalContext") or data.get("systemMessage") or ""
         message = "\n".join(x for x in (reason, context) if x)
         if decision == "deny" or data.get("decision") == "block" or data.get("continue") is False:
@@ -106,8 +124,11 @@ def outcome_of(proc):
 
 
 def write_files(base, files):
+    root = base.resolve()
     for rel, content in (files or {}).items():
-        path = base / rel
+        path = (base / rel).resolve()
+        if not path.is_relative_to(root) or path == root:
+            raise ValueError(f"{rel!r} is outside the test's temporary folder")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
@@ -120,8 +141,11 @@ def run_case(hook_dir, config, case_file):
         project, home = Path(tmp) / "project", Path(tmp) / "home"
         project.mkdir()
         home.mkdir()
-        write_files(project, case.get("files"))
-        write_files(home, case.get("home_files"))
+        try:
+            write_files(project, case.get("files"))
+            write_files(home, case.get("home_files"))
+        except ValueError as e:
+            return name, False, str(e)
 
         payload = dict(case.get("input") or {})
         payload.setdefault("cwd", str(project))

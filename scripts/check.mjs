@@ -118,7 +118,7 @@ for (const s of companions) {
 const HOOK_META_FIELDS = ["title", "description", "version", "status", "license", "pairs-with", "credits"];
 if (existsSync(HOOKS_DIR)) {
   for (const f of readdirSync(HOOKS_DIR)) {
-    if (statSync(join(HOOKS_DIR, f)).isDirectory()) continue;
+    if (statSync(join(HOOKS_DIR, f)).isDirectory() || f === ".DS_Store") continue; // Finder litter is gitignored
     // Every plugin uses the repo root as its source and Claude Code loads
     // ./hooks/hooks.json by default, so a file here would load into every plugin.
     fail(`hooks/${f}`, "only hook folders belong directly in hooks/ (a hooks/hooks.json here would load into every plugin)");
@@ -180,9 +180,21 @@ for (const h of hooks) {
             fail(`${where}/hooks.json`, `each group in hooks.${event} needs a "hooks" array`);
             continue;
           }
-          for (const cmd of g.hooks)
-            if (cmd?.type === "command" && !String(cmd.command ?? "").includes(own))
-              fail(`${where}/hooks.json`, `hooks.${event} command must run a file under "${own}"`);
+          for (const cmd of g.hooks) {
+            if (cmd?.type !== "command") continue;
+            const text = String(cmd.command ?? "");
+            // Every plugin-root path in the command must be this hook's own file,
+            // and that file must exist: a missing script makes python3 exit 2,
+            // which Claude Code treats as a block on every matching call.
+            const refs = [...text.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([^\s"'`;|&)]*)/g)].map((m) => m[1]);
+            if (!refs.length) fail(`${where}/hooks.json`, `hooks.${event} command must run a file under "${own}"`);
+            for (const ref of refs) {
+              if (!("${CLAUDE_PLUGIN_ROOT}/" + ref).startsWith(own) || ref.split("/").includes(".."))
+                fail(`${where}/hooks.json`, `hooks.${event} command reaches "${ref}", outside "${own}"`);
+              else if (!existsSync(join(ROOT, ref)) || !statSync(join(ROOT, ref)).isFile())
+                fail(`${where}/hooks.json`, `hooks.${event} command runs "${ref}", which does not exist`);
+            }
+          }
         }
       }
     }

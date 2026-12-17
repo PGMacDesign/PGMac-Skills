@@ -4,7 +4,7 @@ Newest first. Each entry names the skill and its new version.
 
 ## Unreleased
 
-- Claude Code: install everything with `/plugin install pgmac-all@pgmac-skills`. The README now lists Claude Code first and opens both install routes.
+- Claude Code: install everything with `/plugin install pgmac-all@pgmac-skills`. The marketplace now needs Claude Code 2.1.79 or newer. The README now lists Claude Code first and opens both install routes.
 - The repo can now ship Claude Code hooks, each as its own `pgmac-hook-<name>` plugin. None ship yet.
 
 ## 2026-12-16

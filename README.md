@@ -17,6 +17,8 @@ Add this repo as a plugin marketplace once:
 /plugin marketplace add PGMacDesign/PGMac-Skills
 ```
 
+Needs Claude Code 2.1.79 or newer (check with `claude --version`). Older versions can't read this marketplace.
+
 Install everything, every skill domain and every hook, in one step:
 
 ```

@@ -24,7 +24,8 @@ try {
   process.exit(1);
 }
 
-const changed = git("diff", "--name-only", `${mergeBase}`, "HEAD", "--", "skills/", "hooks/").split("\n").filter(Boolean);
+const changed = git("diff", "--name-only", "--no-renames", `${mergeBase}`, "HEAD", "--", "skills/", "hooks/").split("\n").filter(Boolean);
+// --no-renames lists both sides of a move, so the folder a file left is checked too.
 const parts = changed.map((p) => p.split("/"));
 // Domain skills (skills/<domain>/<skill>/...) and a hook's companion skills
 // (hooks/<hook>/skills/<skill>/...) carry metadata.version in SKILL.md.

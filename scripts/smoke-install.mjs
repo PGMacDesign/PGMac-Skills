@@ -10,7 +10,9 @@
 //   4. asserts the hook plugin carries the hook and its companion skill, that
 //      no domain plugin picked up the hook, and that the installed hook
 //      command runs from the installed copy with ${CLAUDE_PLUGIN_ROOT} set.
-// Pass --keep to leave the temporary folder for inspection.
+// Pass --keep to leave the temporary folder for inspection. Pass --basic on the
+// oldest supported CLI, which has no `validate --strict` or `plugin details`:
+// it skips those two and still proves the install and the installed hook.
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +22,7 @@ import { ROOT, MARKETPLACE_NAME, ALL_PLUGIN, HOOKS_PLUGIN, HOOK_PLUGIN_PREFIX } 
 const HOOK = "smoke-guard";
 const HOOK_PLUGIN = `${HOOK_PLUGIN_PREFIX}${HOOK}`;
 const keep = process.argv.includes("--keep");
+const basic = process.argv.includes("--basic");
 
 const tmp = mkdtempSync(join(tmpdir(), "pgmac-smoke-"));
 const repo = join(tmp, "repo");
@@ -67,13 +70,20 @@ try {
   const fixtureHooks = JSON.parse(readFileSync(join(hookDir, "hooks.json"), "utf8")).hooks;
   if (JSON.stringify(byName[HOOK_PLUGIN]?.hooks) !== JSON.stringify(fixtureHooks)) fail(`${HOOK_PLUGIN} does not carry its hooks.json inline`);
   if (!byName[ALL_PLUGIN]?.dependencies?.includes(HOOK_PLUGIN)) fail(`${ALL_PLUGIN} does not depend on ${HOOK_PLUGIN}`);
-  if (JSON.stringify(byName[HOOKS_PLUGIN]?.dependencies) !== JSON.stringify([HOOK_PLUGIN])) fail(`${HOOKS_PLUGIN} should depend on exactly ${HOOK_PLUGIN}`);
+  // Real hooks may exist alongside the fixture: the bundles must cover all of them.
+  const hookPlugins = marketplace.plugins.filter((p) => p.hooks).map((p) => p.name).sort();
+  if (!hookPlugins.includes(HOOK_PLUGIN)) fail(`${HOOK_PLUGIN} is missing from the marketplace`);
+  if (JSON.stringify([...(byName[HOOKS_PLUGIN]?.dependencies ?? [])].sort()) !== JSON.stringify(hookPlugins))
+    fail(`${HOOKS_PLUGIN} should depend on exactly the hook plugins: ${hookPlugins.join(", ")}`);
+  for (const name of hookPlugins) if (!byName[ALL_PLUGIN]?.dependencies?.includes(name)) fail(`${ALL_PLUGIN} does not depend on ${name}`);
   const readme = readFileSync(join(repo, "README.md"), "utf8");
   if (!readme.includes(`Pairs with the [\`${HOOK_PLUGIN}\`]`)) fail("README skill row lacks the cross-link to the hook");
   if (!readme.includes("Pairs with the [`derive-invariants`]")) fail("README hook row lacks the cross-link to the skill");
 
-  run("claude", ["plugin", "validate", ".", "--strict"]);
-  step("claude plugin validate --strict passes");
+  if (!basic) {
+    run("claude", ["plugin", "validate", ".", "--strict"]);
+    step("claude plugin validate --strict passes");
+  }
 
   mkdirSync(config);
   claude("marketplace", "add", repo);
@@ -86,18 +96,22 @@ try {
   const expected = [...marketplace.plugins.map((p) => p.name)].filter((n) => n !== HOOKS_PLUGIN);
   for (const name of expected) if (!findPlugin(name)) fail(`${name} was not installed by ${ALL_PLUGIN}`);
 
-  // Liveness: the hook plugin carries the hook and its companion skill.
-  // Matched against the inventory lines (for example "Hooks (1)  PreToolUse"),
-  // not loose words, because the plugin's own name contains "hook".
-  const hookDetails = claude("details", `${HOOK_PLUGIN}@${MARKETPLACE_NAME}`).stdout;
-  if (!/^\s*Hooks \(1\)\s+PreToolUse\b/m.test(hookDetails)) fail(`${HOOK_PLUGIN} does not list its PreToolUse hook:\n${hookDetails}`);
-  if (!/^\s*Skills \(1\)\s+smoke-companion\b/m.test(hookDetails)) fail(`${HOOK_PLUGIN} does not list its companion skill:\n${hookDetails}`);
-  // Safety: no other plugin picked up the hook or the companion skill.
-  for (const p of marketplace.plugins.filter((p) => p.name !== HOOK_PLUGIN && p.name !== HOOKS_PLUGIN)) {
-    const d = claude("details", `${p.name}@${MARKETPLACE_NAME}`).stdout;
-    if (!/^\s*Hooks \(0\)\s*$/m.test(d) || d.includes("smoke-companion")) fail(`${p.name} picked up the hook or its companion skill:\n${d}`);
+  if (!basic) {
+    // Liveness: the hook plugin carries the hook and its companion skill.
+    // Matched against the inventory lines (for example "Hooks (1)  PreToolUse"),
+    // not loose words, because the plugin's own name contains "hook".
+    const hookDetails = claude("details", `${HOOK_PLUGIN}@${MARKETPLACE_NAME}`).stdout;
+    if (!/^\s*Hooks \(1\)\s+PreToolUse\b/m.test(hookDetails)) fail(`${HOOK_PLUGIN} does not list its PreToolUse hook:\n${hookDetails}`);
+    if (!/^\s*Skills \(1\)\s+smoke-companion\b/m.test(hookDetails)) fail(`${HOOK_PLUGIN} does not list its companion skill:\n${hookDetails}`);
+    // Safety: no other plugin picked up the fixture's companion skill, and no
+    // plugin without its own hooks (domains, bundles) carries any hook.
+    for (const p of marketplace.plugins.filter((p) => p.name !== HOOK_PLUGIN && p.name !== HOOKS_PLUGIN)) {
+      const d = claude("details", `${p.name}@${MARKETPLACE_NAME}`).stdout;
+      if (d.includes("smoke-companion")) fail(`${p.name} picked up the fixture's companion skill:\n${d}`);
+      if (!p.hooks && !/^\s*Hooks \(0\)\s*$/m.test(d)) fail(`${p.name} carries hooks it should not:\n${d}`);
+    }
+    step("hook plugin carries its hook and companion skill; domain plugins carry neither");
   }
-  step("hook plugin carries its hook and companion skill; domain plugins carry neither");
 
   // The installed hook runs from the installed copy, through ${CLAUDE_PLUGIN_ROOT}.
   const hookEntry = findPlugin(HOOK_PLUGIN);
