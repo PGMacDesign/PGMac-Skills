@@ -4,6 +4,7 @@ Newest first. Each entry names the skill and its new version.
 
 ## Unreleased
 
+- `feature-elevator-pitch` 0.1.0: turn a code change into a one-to-three sentence pitch that says who benefits and how.
 - Claude Code: install everything with `/plugin install pgmac-all@pgmac-skills`. The marketplace now needs Claude Code 2.1.79 or newer. The README now lists Claude Code first and opens both install routes.
 - The repo can now ship Claude Code hooks, each as its own `pgmac-hook-<name>` plugin. None ship yet.
 

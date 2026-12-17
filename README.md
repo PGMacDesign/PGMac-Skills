@@ -99,6 +99,7 @@ Claude Code: `/plugin install pgmac-engineering@pgmac-skills`
 | Skill | What it does | Status | Version | Claude app |
 | --- | --- | --- | --- | --- |
 | [`derive-invariants`](skills/engineering/derive-invariants/SKILL.md) | Writes down the always-true rules (invariants) that a feature's async and stateful parts must obey, before anyone builds it. | beta | 0.1.0 | [Download](https://github.com/PGMacDesign/PGMac-Skills/releases/latest/download/derive-invariants.zip) |
+| [`feature-elevator-pitch`](skills/engineering/feature-elevator-pitch/SKILL.md) | Turns a code change into a one-to-three sentence elevator pitch that says who benefits and how, in plain words instead of implementation details. | beta | 0.1.0 | [Download](https://github.com/PGMacDesign/PGMac-Skills/releases/latest/download/feature-elevator-pitch.zip) |
 
 ### Media
 
