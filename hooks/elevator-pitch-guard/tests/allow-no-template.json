@@ -1,0 +1,13 @@
+{
+  "name": "does nothing in a repo with no pull request template",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr create --title x --body \"Summary only.\""
+    }
+  },
+  "expect": {
+    "outcome": "allow"
+  }
+}

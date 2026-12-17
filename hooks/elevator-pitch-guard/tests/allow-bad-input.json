@@ -1,0 +1,14 @@
+{
+  "name": "fails open on input it cannot read",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": "not an object"
+  },
+  "files": {
+    ".github/pull_request_template.md": "> **TLDR** <what changes>\n\n> **Elevator pitch** <who benefits and how>\n"
+  },
+  "expect": {
+    "outcome": "allow"
+  }
+}

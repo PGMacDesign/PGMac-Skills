@@ -99,7 +99,7 @@ Claude Code: `/plugin install pgmac-engineering@pgmac-skills`
 | Skill | What it does | Status | Version | Claude app |
 | --- | --- | --- | --- | --- |
 | [`derive-invariants`](skills/engineering/derive-invariants/SKILL.md) | Writes down the always-true rules (invariants) that a feature's async and stateful parts must obey, before anyone builds it. | beta | 0.1.0 | [Download](https://github.com/PGMacDesign/PGMac-Skills/releases/latest/download/derive-invariants.zip) |
-| [`feature-elevator-pitch`](skills/engineering/feature-elevator-pitch/SKILL.md) | Turns a code change into a one-to-three sentence elevator pitch that says who benefits and how, in plain words instead of implementation details. | beta | 0.1.0 | [Download](https://github.com/PGMacDesign/PGMac-Skills/releases/latest/download/feature-elevator-pitch.zip) |
+| [`feature-elevator-pitch`](skills/engineering/feature-elevator-pitch/SKILL.md) | Turns a code change into a one-to-three sentence elevator pitch that says who benefits and how, in plain words instead of implementation details. Pairs with the [`pgmac-hook-elevator-pitch-guard`](hooks/elevator-pitch-guard/README.md) hook. | beta | 0.1.0 | [Download](https://github.com/PGMacDesign/PGMac-Skills/releases/latest/download/feature-elevator-pitch.zip) |
 
 ### Media
 
@@ -116,6 +116,18 @@ Claude Code: `/plugin install pgmac-media@pgmac-skills`
 **Status:** `stable` skills are ones I rely on. `beta` skills work but may still change shape.
 
 <!-- BEGIN GENERATED HOOKS: edit with `npm run build`, not by hand -->
+
+## Hooks
+
+Claude Code only. A hook runs on its own whenever its event fires, without being asked, so each one is its own plugin: install the ones you want, and uninstall one to turn it off. Read a hook's README before you install it.
+
+If you installed `pgmac-all`, uninstalling a hook doesn't last: `claude plugin update pgmac-all@pgmac-skills` puts it back. To drop one hook, uninstall `pgmac-all` first, then disable the hook's plugin. After that, new domains and hooks no longer arrive on their own.
+
+Every hook at once: `/plugin install pgmac-hooks@pgmac-skills`
+
+| Hook | What it does | Status | Version | Install |
+| --- | --- | --- | --- | --- |
+| [`pgmac-hook-elevator-pitch-guard`](hooks/elevator-pitch-guard/README.md) | Blocks gh pr create when the repo's pull request template asks for an Elevator pitch line and the PR body doesn't have one. Pairs with the [`feature-elevator-pitch`](skills/engineering/feature-elevator-pitch/SKILL.md) skill. | beta | 0.1.0 | `/plugin install pgmac-hook-elevator-pitch-guard@pgmac-skills` |
 
 <!-- END GENERATED HOOKS -->
 

@@ -1,0 +1,16 @@
+{
+  "name": "allows an inline body with a pitch",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr create --title x --body \"> **TLDR** Adds X.\\n\\n> **Elevator pitch** People can now do Y.\""
+    }
+  },
+  "expect": {
+    "outcome": "allow"
+  },
+  "files": {
+    ".github/pull_request_template.md": "> **TLDR** <what changes>\n\n> **Elevator pitch** <who benefits and how>\n"
+  }
+}

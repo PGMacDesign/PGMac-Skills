@@ -1,0 +1,8 @@
+{
+  "title": "Elevator pitch guard",
+  "description": "Blocks gh pr create when the repo's pull request template asks for an Elevator pitch line and the PR body doesn't have one.",
+  "version": "0.1.0",
+  "status": "beta",
+  "license": "MIT",
+  "pairs-with": "feature-elevator-pitch"
+}

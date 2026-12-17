@@ -1,0 +1,16 @@
+{
+  "name": "does nothing when the template doesn't ask for a pitch",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr create --title x --body \"Summary only.\""
+    }
+  },
+  "expect": {
+    "outcome": "allow"
+  },
+  "files": {
+    ".github/pull_request_template.md": "## Summary\n\n## Testing\n"
+  }
+}

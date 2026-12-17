@@ -18,7 +18,18 @@
         "pgmac-cooking",
         "pgmac-design",
         "pgmac-engineering",
-        "pgmac-media"
+        "pgmac-media",
+        "pgmac-hook-elevator-pitch-guard"
+      ]
+    },
+    {
+      "name": "pgmac-hooks",
+      "description": "Every hook in this marketplace, with no skill domains.",
+      "source": "./",
+      "strict": false,
+      "skills": [],
+      "dependencies": [
+        "pgmac-hook-elevator-pitch-guard"
       ]
     },
     {
@@ -59,6 +70,27 @@
       "skills": [
         "./skills/media/youtube-qa"
       ]
+    },
+    {
+      "name": "pgmac-hook-elevator-pitch-guard",
+      "description": "Blocks gh pr create when the repo's pull request template asks for an Elevator pitch line and the PR body doesn't have one.",
+      "source": "./",
+      "strict": false,
+      "skills": [],
+      "hooks": {
+        "PreToolUse": [
+          {
+            "matcher": "Bash",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/elevator-pitch-guard/guard.py\"",
+                "timeout": 10
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
