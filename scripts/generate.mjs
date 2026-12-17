@@ -144,6 +144,8 @@ export function renderHookTables({ skills, hooks } = loadRepo()) {
     "",
     "Claude Code only. A hook runs on its own whenever its event fires, without being asked, so each one is its own plugin: install the ones you want, and uninstall one to turn it off. Read a hook's README before you install it.",
     "",
+    "If you installed `pgmac-all`, uninstalling a hook doesn't last: `claude plugin update pgmac-all@pgmac-skills` puts it back. To drop one hook, uninstall `pgmac-all` first, then disable the hook's plugin. After that, new domains and hooks no longer arrive on their own.",
+    "",
     `Every hook at once: \`/plugin install ${HOOKS_PLUGIN}@${MARKETPLACE_NAME}\``,
     "",
     "| Hook | What it does | Status | Version | Install |",

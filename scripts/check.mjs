@@ -187,6 +187,10 @@ for (const h of hooks) {
             // and that file must exist: a missing script makes python3 exit 2,
             // which Claude Code treats as a block on every matching call.
             const refs = [...text.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([^\s"'`;|&)]*)/g)].map((m) => m[1]);
+            // Unquoted, an install path with a space splits the argument and the
+            // missing-script exit 2 blocks every call.
+            if (/(^|[^"])\$\{CLAUDE_PLUGIN_ROOT\}/.test(text))
+              fail(`${where}/hooks.json`, `hooks.${event} command must put each \${CLAUDE_PLUGIN_ROOT} path in double quotes`);
             if (!refs.length) fail(`${where}/hooks.json`, `hooks.${event} command must run a file under "${own}"`);
             for (const ref of refs) {
               if (!("${CLAUDE_PLUGIN_ROOT}/" + ref).startsWith(own) || ref.split("/").includes(".."))

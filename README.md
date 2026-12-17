@@ -31,9 +31,9 @@ Or pick what you want. Each domain and each hook is its own plugin, so you only 
 /plugin install pgmac-cooking@pgmac-skills
 ```
 
-To keep everything but one piece: uninstall `pgmac-all`, then disable the plugin you don't want. The rest stay installed. Don't run `claude plugin prune` after that, because it removes everything `pgmac-all` brought in.
+To keep everything but one piece: uninstall `pgmac-all`, then disable the plugin you don't want. The rest stay installed, but new domains and hooks no longer arrive on their own. Don't uninstall or disable a single piece while `pgmac-all` is installed: the next `claude plugin update pgmac-all@pgmac-skills` puts it back. Don't run `claude plugin prune` after uninstalling `pgmac-all`, because it removes everything it brought in.
 
-Get updates with `/plugin marketplace update pgmac-skills`. If you installed `pgmac-all`, also run `claude plugin update pgmac-all@pgmac-skills` in a terminal, which installs any domains and hooks added since you installed it.
+Get updates with `/plugin marketplace update pgmac-skills`. If you installed `pgmac-all`, also run `claude plugin update pgmac-all@pgmac-skills` in a terminal, which installs any domains and hooks added since you installed it. Until you do, `pgmac-all` may show as failed to load; the plugins you already have keep working.
 
 </details>
 

@@ -89,7 +89,7 @@ def matches(matcher, value):
         return False
 
 
-def outcome_of(proc):
+def outcome_of(proc, event):
     """Turn one command's exit code and output into (outcome, message)."""
     out, err = proc.stdout.strip(), proc.stderr.strip()
     if proc.returncode == 2:
@@ -108,6 +108,10 @@ def outcome_of(proc):
             specific = {}
         decision = specific.get("permissionDecision")
         reason = specific.get("permissionDecisionReason") or data.get("reason") or data.get("stopReason") or ""
+        # Claude Code reads hookSpecificOutput only when it names the event that
+        # ran, so a decision without the right hookEventName decides nothing.
+        if specific and specific.get("hookEventName") != event:
+            return "error", f"hookSpecificOutput.hookEventName is {specific.get('hookEventName')!r}, expected {event!r}"
         # PermissionRequest answers with a nested decision: {"behavior": "allow"|"deny", "message": ...}.
         nested = specific.get("decision")
         if isinstance(nested, dict) and nested.get("behavior") in ("allow", "deny"):
@@ -185,7 +189,7 @@ def run_case(hook_dir, config, case_file):
             except subprocess.TimeoutExpired:
                 results.append(("error", "timed out"))
                 continue
-            results.append(outcome_of(proc))
+            results.append(outcome_of(proc, event))
 
     got = next((o for o in SEVERITY if any(r[0] == o for r in results)), "none")
     message = "\n".join(m for _, m in results if m)

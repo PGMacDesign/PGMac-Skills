@@ -14,10 +14,10 @@
 // oldest supported CLI, which has no `validate --strict` or `plugin details`:
 // it skips those two and still proves the install and the installed hook.
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { ROOT, MARKETPLACE_NAME, ALL_PLUGIN, HOOKS_PLUGIN, HOOK_PLUGIN_PREFIX } from "./lib.mjs";
+import { ROOT, MARKETPLACE_NAME, ALL_PLUGIN, HOOKS_PLUGIN, HOOK_PLUGIN_PREFIX, loadSkills } from "./lib.mjs";
 
 const HOOK = "smoke-guard";
 const HOOK_PLUGIN = `${HOOK_PLUGIN_PREFIX}${HOOK}`;
@@ -58,6 +58,12 @@ try {
   const hookDir = join(repo, "hooks", HOOK);
   cpSync(join(ROOT, "scripts", "fixtures", HOOK), hookDir, { recursive: true });
   renameSync(join(hookDir, "skills", "smoke-companion", "SKILL.fixture.md"), join(hookDir, "skills", "smoke-companion", "SKILL.md"));
+  // Pair the fixture with whichever domain skill sorts first, so renaming a
+  // real skill never breaks the smoke test.
+  const pairedSkill = loadSkills().map((s) => s.data?.name).filter(Boolean).sort()[0];
+  const fixtureMeta = JSON.parse(readFileSync(join(hookDir, "hook.json"), "utf8"));
+  fixtureMeta["pairs-with"] = pairedSkill;
+  writeFileSync(join(hookDir, "hook.json"), JSON.stringify(fixtureMeta, null, 2) + "\n");
   step(`copied ${files.length} files and the fixture hook to ${repo}`);
 
   run("node", ["scripts/build.mjs"]);
@@ -78,7 +84,7 @@ try {
   for (const name of hookPlugins) if (!byName[ALL_PLUGIN]?.dependencies?.includes(name)) fail(`${ALL_PLUGIN} does not depend on ${name}`);
   const readme = readFileSync(join(repo, "README.md"), "utf8");
   if (!readme.includes(`Pairs with the [\`${HOOK_PLUGIN}\`]`)) fail("README skill row lacks the cross-link to the hook");
-  if (!readme.includes("Pairs with the [`derive-invariants`]")) fail("README hook row lacks the cross-link to the skill");
+  if (!readme.includes(`Pairs with the [\`${pairedSkill}\`]`)) fail("README hook row lacks the cross-link to the skill");
 
   if (!basic) {
     run("claude", ["plugin", "validate", ".", "--strict"]);

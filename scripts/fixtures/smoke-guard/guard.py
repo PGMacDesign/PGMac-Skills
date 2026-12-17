@@ -8,7 +8,7 @@ try:
 except Exception:
     sys.exit(0)
 
-if "smoke-deny" in command:
+if isinstance(command, str) and "smoke-deny" in command:
     json.dump(
         {
             "hookSpecificOutput": {
