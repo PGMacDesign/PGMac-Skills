@@ -15,9 +15,11 @@ It pairs with the [`feature-elevator-pitch`](../../skills/engineering/feature-el
 
 ## What it reads, and when it lets things through
 
-It checks a body passed with `--body` or `-b`, a heredoc, `--body-file` or `-F`, and `--body "$(cat file)"`. It follows a `cd folder &&` or `pushd folder &&` before `gh pr create`, including inside parentheses.
+It reads the command as shell, so only a real `gh pr create` counts: a command that merely mentions it, such as an `echo` or a file being written, is left alone. It checks a body passed with `--body` or `-b` (literal text or a heredoc), `--body "$(cat file)"`, and `--body-file` or `-F`. It follows a `cd` or `pushd` before `gh pr create`, on the same line or the line before, including inside parentheses.
 
-It fails open: the command goes ahead when there's no body to read (`--fill`, an interactive editor, `--body-file -`), when the body file can't be read, when `--repo` points at another repository whose template isn't on disk, or when anything unexpected happens. It never edits the body itself.
+A `--repo` or `GH_REPO` that names this repository (matched against its GitHub remotes) is checked like any other PR. One that names a different repository goes through, because that repository's template isn't on disk.
+
+It fails open: the command goes ahead when there's no body to read (`--fill`, an interactive editor, `--body-file -` or `/dev/stdin`), when the body comes from a variable or other shell expansion, when the body file is written earlier in the same command (the file on disk is still the old text), when the body file can't be read, when a `cd` goes into a folder only the shell can work out, when it can't parse the quoting, or when anything unexpected happens. It never edits the body itself.
 
 ## Requirements
 

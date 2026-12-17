@@ -1,0 +1,18 @@
+{
+  "name": "reads a quoted body file with a space in its name",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr create --title x -F \"PR body.md\""
+    }
+  },
+  "files": {
+    ".github/pull_request_template.md": "> **TLDR** <what changes>\n\n> **Elevator pitch** <who benefits and how>\n",
+    ".git/HEAD": "ref: refs/heads/main\n",
+    "PR body.md": "Summary only.\n"
+  },
+  "expect": {
+    "outcome": "deny"
+  }
+}

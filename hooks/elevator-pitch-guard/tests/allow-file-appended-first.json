@@ -1,0 +1,19 @@
+{
+  "name": "lets a body file appended to in the same command through",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "echo '> **Elevator pitch** Y.' >> pr.md && gh pr create --title x -F pr.md"
+    }
+  },
+  "files": {
+    ".github/pull_request_template.md": "> **TLDR** <what changes>\n\n> **Elevator pitch** <who benefits and how>\n",
+    ".git/HEAD": "ref: refs/heads/main\n",
+    ".git/config": "[remote \"origin\"]\n\turl = git@github.com:me/this.git\n",
+    "pr.md": "Summary only.\n"
+  },
+  "expect": {
+    "outcome": "allow"
+  }
+}

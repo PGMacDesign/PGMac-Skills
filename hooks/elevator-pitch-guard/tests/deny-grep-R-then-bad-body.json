@@ -1,0 +1,18 @@
+{
+  "name": "a grep -R earlier doesn't switch the check off",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "grep -R foo src; gh pr create --title x --body 'Summary only.'"
+    }
+  },
+  "files": {
+    ".github/pull_request_template.md": "> **TLDR** <what changes>\n\n> **Elevator pitch** <who benefits and how>\n",
+    ".git/HEAD": "ref: refs/heads/main\n",
+    ".git/config": "[remote \"origin\"]\n\turl = git@github.com:me/this.git\n"
+  },
+  "expect": {
+    "outcome": "deny"
+  }
+}

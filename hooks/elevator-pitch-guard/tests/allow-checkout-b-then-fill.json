@@ -1,0 +1,18 @@
+{
+  "name": "ignores git checkout -b before a --fill PR",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "git checkout -b feat && git push -u origin feat && gh pr create --fill"
+    }
+  },
+  "files": {
+    ".github/pull_request_template.md": "> **TLDR** <what changes>\n\n> **Elevator pitch** <who benefits and how>\n",
+    ".git/HEAD": "ref: refs/heads/main\n",
+    ".git/config": "[remote \"origin\"]\n\turl = git@github.com:me/this.git\n"
+  },
+  "expect": {
+    "outcome": "allow"
+  }
+}
