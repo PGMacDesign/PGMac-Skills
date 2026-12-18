@@ -627,6 +627,30 @@ envi = dict(env, CLAUDE_CODE_ENTRYPOINT="cli")
 out = run("stop", {"session_id": SID, "transcript_path": T, "stop_hook_active": False}, envi)
 check("head2 interactive Stop still asks", out and json.loads(out)["decision"] == "block" and state(home, SID)["status"] == "pending")
 
+# A main compaction let through while a subagent ran leaves the written handoff
+# pending; once the parent is below the floor, Stop cancels it so it can't load
+# stale after the next compaction.
+root, home, arch, A, B, T, env = fresh()
+gate(SID, A, T, env)
+hp = state(home, SID)["path"]
+write_handoff(hp)
+subagent_file(T, 40000)
+gate(SID, A, T, env)
+check("stale1 the main compaction is let through as other while a subagent runs", state(home, SID)["last_allow"] == "other" and state(home, SID)["status"] == "pending")
+idle_subagents(T)
+write_usage(T, 40000)
+out = run("stop", {"session_id": SID, "transcript_path": T, "stop_hook_active": False}, env)
+check("stale1 Stop below the floor cancels it even though the file is valid", out == "" and state(home, SID) is None and not os.path.exists(hp))
+write_usage(T, 200000)
+check("stale1 the next cycle opens a fresh request instead of releasing the old handoff", gate(SID, A, T, env) == "block" and state(home, SID)["blocks"] == 1)
+# Liveness partner: a written handoff above the floor is kept for release.
+root, home, arch, A, B, T, env = fresh()
+gate(SID, A, T, env)
+write_handoff(state(home, SID)["path"])
+out = run("stop", {"session_id": SID, "transcript_path": T, "stop_hook_active": False}, env)
+check("stale2 a written handoff above the floor stays pending for release", out == "" and state(home, SID)["status"] == "pending")
+check("stale2 and the next main check releases it", gate(SID, A, T, env) == "allow" and state(home, SID)["status"] == "ready")
+
 fails = [r for r in results if not r[1]]
 if __name__ == "__main__":
     for name, ok, detail in results:

@@ -485,10 +485,16 @@ def cmd_gate(data):
 def cmd_stop(data):
     sid = data.get("session_id")
     state = read_state(sid) if sid else None
-    if not state or state["status"] != "pending" or handoff_valid(state):
+    if not state or state["status"] != "pending":
         return
+    # The floor check comes before the document check: a main compaction let
+    # through while a subagent ran leaves a written handoff pending, and the
+    # parent's context is then below the floor. Cancelling it here keeps that
+    # handoff from loading, stale, after the next compaction.
     if below_main_floor(state, data):
         cancel_request(state, "stop_cancel_not_main")
+        return
+    if handoff_valid(state):
         return
     if os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk"):
         # Headless (claude -p, the SDK): blocking Stop makes the model reply
@@ -534,12 +540,15 @@ def cmd_nudge(data):
         return
     sid = data.get("session_id")
     state = read_state(sid) if sid else None
-    if not state or state["status"] != "pending" or state.get("delivered") or handoff_valid(state):
+    if not state or state["status"] != "pending":
         if sid:
             set_pending_marker(sid, False)
         return
-    if below_main_floor(state, data):
+    if below_main_floor(state, data):  # before the document check, as in cmd_stop
         cancel_request(state, "nudge_cancel_not_main")
+        return
+    if state.get("delivered") or handoff_valid(state):
+        set_pending_marker(sid, False)
         return
     state["delivered"] = True
     write_state(state)
