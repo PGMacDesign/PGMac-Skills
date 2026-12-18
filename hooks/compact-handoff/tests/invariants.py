@@ -208,7 +208,11 @@ write_handoff(p)
 out = run("load", {"session_id": SID, "source": "compact", "transcript_path": T}, env2)
 tmp = env2["TMPDIR"]
 moved = [l for l in out.splitlines() if f"archived at {os.path.realpath(tmp)}" in l or f"archived at {tmp}" in l]
-check("load2 falls back to the temp folder", moved and not os.path.exists(p) and any(f.endswith(f"claude-handoff-{SID}.md") for f in os.listdir(tmp)))
+priv = os.path.join(tmp, f"compact-handoff-{os.getuid()}")
+landed = [f for f in os.listdir(priv) if f.endswith(f"claude-handoff-{SID}.md")] if os.path.isdir(priv) else []
+check("load2 falls back to a private folder in the temp folder", moved and not os.path.exists(p) and landed)
+check("load2 that folder and the file are readable only by this user",
+      landed and os.stat(priv).st_mode & 0o777 == 0o700 and os.stat(os.path.join(priv, landed[0])).st_mode & 0o777 == 0o600)
 
 # Load 4: missing doc is loud
 root, home, arch, A, B, T, env = fresh()
@@ -250,26 +254,29 @@ os.makedirs(os.path.join(proj, ".claude"))
 json.dump({"autoCompactWindow": 500000}, open(os.path.join(proj, ".claude", "settings.json"), "w"))
 env3["CLAUDE_PROJECT_DIR"] = proj
 write_usage(T, 300000)
-check("sub3 window read from project settings (300K < 80% of 500K)", gate(SID, A, T, env3) == "allow" and state(home, SID) is None)
+check("sub3 window read from project settings (300K < the 390K floor of 500K)", gate(SID, A, T, env3) == "allow" and state(home, SID) is None)
 write_usage(T, 416000)
-check("sub3 416K (teammate compaction, observed) is below the 440K floor of a 500K window", gate(SID, A, T, env3) == "allow" and state(home, SID) is None)
-write_usage(T, 450000)
-check("sub3 450K opens request", gate(SID, A, T, env3) == "block")
+subagent_file(T, 300000)
+check("sub3 416K while a teammate compacts (observed) opens no request", gate(SID, A, T, env3) == "allow" and state(home, SID) is None)
+os.utime(os.path.join(os.path.splitext(T)[0], "subagents", "agent-adesigner.jsonl"), (time.time() - 600, time.time() - 600))
+write_usage(T, 416000)
+check("sub3 the same 416K with no subagent active is the main thread's early check: opens", gate(SID, A, T, env3) == "block")
 root, home, arch, A, B, T, env = fresh()
 check("sub4 nudge ignores subagent tool calls", gate(SID, A, T, env) == "block" and run("nudge", {"session_id": SID, "agent_id": "a1"}, env) == "" and not state(home, SID)["delivered"])
 
-# Floor on small windows is unchanged: 80% of 100K
+# Small windows: the check comes at the window minus ~33K (observed 62K-65K on
+# 100K), so the floor is the window minus 45K there.
 root, home, arch, A, B, T, env = fresh()
 env4 = dict(env, CLAUDE_CODE_AUTO_COMPACT_WINDOW="100000")
-write_usage(T, 79000)
-check("floor 100K window: 79K skips", gate(SID, A, T, env4) == "allow" and state(home, SID) is None)
-write_usage(T, 81000)
-check("floor 100K window: 81K opens", gate(SID, A, T, env4) == "block")
+write_usage(T, 54000)
+check("floor 100K window: 54K skips", gate(SID, A, T, env4) == "allow" and state(home, SID) is None)
+write_usage(T, 62000)
+check("floor 100K window: 62K (observed first check) opens", gate(SID, A, T, env4) == "block")
 
 
 
 
-# A busy subagent holding more context than the parent never opens a request
+# Any active subagent keeps a request from opening; an idle one doesn't.
 root, home, arch, A, B, T, env = fresh()
 subagent_file(T, 300000)
 check("sub5 active bigger subagent: no request", gate(SID, A, T, env) == "allow" and state(home, SID) is None)
@@ -278,7 +285,7 @@ subagent_file(T, 300000, age=600)
 check("sub5 idle subagent ignored: request opens", gate(SID, A, T, env) == "block")
 root, home, arch, A, B, T, env = fresh()
 subagent_file(T, 150000)
-check("sub5 smaller active subagent ignored: request opens", gate(SID, A, T, env) == "block")
+check("sub5 smaller active subagent: no request either", gate(SID, A, T, env) == "allow" and state(home, SID) is None)
 
 # A subagent compacting while a valid handoff waits neither releases nor consumes it
 root, home, arch, A, B, T, env = fresh()
@@ -368,8 +375,10 @@ write_usage(T, 566000, model=OPUS)
 check("pm1 per-model 600K: a 566K compaction opens a request", gate(SID, A, T, envp) == "block")
 root, home, arch, A, B, T, env = fresh()
 envp = pm_env(root, user=USER_800_OPUS_600)
-write_usage(T, 530000, model=OPUS)
-check("pm1 below the 540K floor of a 600K window: no request", gate(SID, A, T, envp) == "allow" and state(home, SID) is None)
+write_usage(T, 460000, model=OPUS)
+check("pm1 below the 468K floor of a 600K window: no request", gate(SID, A, T, envp) == "allow" and state(home, SID) is None)
+write_usage(T, 490000, model=OPUS)
+check("pm1 490K on 600K (the observed early check) opens a request", gate(SID, A, T, envp) == "block")
 
 root, home, arch, A, B, T, env = fresh()
 envp = pm_env(root, user=USER_800_OPUS_600)
@@ -432,8 +441,8 @@ check("pm10 CLAUDE_CODE_AUTO_COMPACT_WINDOW still beats every settings file", ga
 # models, floor 340K; 200K on older ones, floor 160K).
 root, home, arch, A, B, T, env = fresh()
 envp = pm_env(root, user={"theme": "dark"})
-write_usage(T, 330000, model=OPUS)
-check("def1 no window, current model: 330K is below the 400K default's floor", gate(SID, A, T, envp) == "allow" and state(home, SID) is None)
+write_usage(T, 300000, model=OPUS)
+check("def1 no window, current model: 300K is below the 400K default's 312K floor", gate(SID, A, T, envp) == "allow" and state(home, SID) is None)
 write_usage(T, 350000, model=OPUS)
 check("def2 no window, current model: 350K opens a request", gate(SID, A, T, envp) == "block")
 root, home, arch, A, B, T, env = fresh()
@@ -530,7 +539,7 @@ finally:
 old_arch = os.environ.pop("COMPACT_HANDOFF_ARCHIVE", None)
 try:
     targets = ch.archive_targets()
-    check("trash3 the temp folder is always the last target", targets[-1] == tempfile.gettempdir())
+    check("trash3 a private temp folder is always the last target", targets[-1] is ch.private_temp_dir)
 finally:
     if old_arch is not None:
         os.environ["COMPACT_HANDOFF_ARCHIVE"] = old_arch
@@ -550,6 +559,29 @@ root, home, arch, A, B, T, env = fresh()
 gate(SID, A, T, env)
 subagent_file(T, 50000, age=600)
 check("rep2 a stale subagent transcript doesn't make a repeat a subagent's", gate(SID, A, T, env, repeat=True) == "block")
+
+# The hold always ends: after GIVE_UP_BLOCKS blocks, or near the model's limit,
+# even when the token margin can't be reached (a 200K model).
+root, home, arch, A, B, T, env = fresh()
+envw = dict(env, CLAUDE_CODE_AUTO_COMPACT_WINDOW="200000")
+write_usage(T, 165000, model="claude-sonnet-4-6")
+decisions = [gate(SID, A, T, envw) for _ in range(8)]
+check("give1 six blocks, then compaction goes ahead", decisions[:6] == ["block"] * 6 and decisions[6] == "allow" and state(home, SID)["status"] == "failed")
+root, home, arch, A, B, T, env = fresh()
+envw = dict(env, CLAUDE_CODE_AUTO_COMPACT_WINDOW="200000")
+write_usage(T, 165000, model="claude-sonnet-4-6")
+gate(SID, A, T, envw)
+write_usage(T, 182000)
+check("give2 within 20K of a 200K model's limit, the hold ends", gate(SID, A, T, envw) == "allow" and state(home, SID)["status"] == "failed")
+root, home, arch, A, B, T, env = fresh()
+envw = dict(env, CLAUDE_CODE_AUTO_COMPACT_WINDOW="200000")
+write_usage(T, 185000, model="claude-sonnet-4-6")
+check("give3 no request opens already near the model's limit", gate(SID, A, T, envw) == "allow" and state(home, SID) is None)
+# Liveness partner: a 1M model at the same size still holds.
+root, home, arch, A, B, T, env = fresh()
+envw = dict(env, CLAUDE_CODE_AUTO_COMPACT_WINDOW="200000")
+write_usage(T, 185000, model=OPUS)
+check("give4 a 1M model at 185K still opens a request", gate(SID, A, T, envw) == "block")
 
 fails = [r for r in results if not r[1]]
 if __name__ == "__main__":

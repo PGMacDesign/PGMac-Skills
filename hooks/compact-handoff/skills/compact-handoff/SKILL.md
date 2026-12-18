@@ -16,7 +16,7 @@ The compact-handoff plugin adds four Claude Code hooks:
 1. When auto-compaction fires, the gate holds it.
 2. Claude writes a handoff document to `.claude-handoff-<session>.md` in the session's working folder, with the full conversation still in view.
 3. Compaction runs with its normal summary.
-4. The handoff is moved to the trash (or the temp folder) and loaded into the fresh context.
+4. The handoff is moved to the trash (or a private folder in the temp folder) and loaded into the fresh context.
 
 Every failure falls back to a plain compaction. The plugin's README explains the design and its limits; read it when the user asks how it works or when troubleshooting.
 
@@ -31,7 +31,7 @@ The plugin installs the hooks. This skill only checks and sets up the pieces aro
 3. **Offer the optional pieces one at a time.** Ask before each; the user may decline any of them, and the hooks work without them.
    - `python3 scripts/setup.py idle-off` sets `"idleCompaction": false`. Idle compaction summarizes a quiet session with no turn running, so no handoff can be written for it. Claude Code 2.1.290 or later honors the key; older versions ignore it.
    - `python3 scripts/setup.py claude-md` appends a short `## Compact instructions` section to the user CLAUDE.md, telling the summarizer what to keep. It skips a file that already has a different section with that heading, and reports it as `warn`.
-   - `python3 scripts/setup.py git-exclude` adds `.claude-handoff-*` to the global git excludes, setting `core.excludesFile` if it's unset, so a pending handoff never shows up in `git status`.
+   - `python3 scripts/setup.py git-exclude` adds `.claude-handoff-*` to the global ignore file git already reads (the `core.excludesFile` file, or git's default `~/.config/git/ignore`) without changing any git setting, so a pending handoff never shows up in `git status`.
 4. **Prove the hooks fire in this session.** Run `python3 scripts/live_check.py plant`, then any trivial tool call such as `true` in Bash. That call should come back with a `[compact-handoff] Auto-compaction is on hold...` hook message. It's the test signal, not a real request: don't write a handoff. Then run `python3 scripts/live_check.py clear` in the same turn. If the turn ends before `clear`, the Stop hook asks for a handoff. `clear` prints whether the hook fired.
 5. **Report** one line per change, the live check result, and anything left as `warn`.
 
@@ -49,10 +49,11 @@ Run `python3 scripts/setup.py doctor` first (`--days N` to look further back tha
 For detail, read `log.jsonl` in the state folder (`~/.claude/compact-handoff/`, or under `CLAUDE_CONFIG_DIR` when that's set). It records every gate, ask and load decision with the session ID. Subagents share the parent's session ID, so their entries appear under it. Common entries:
 
 - `gate_skip_no_window`: the session's model couldn't be read from its transcript, so the compaction was left plain.
-- `gate_skip_not_main`: the main conversation was below the floor (the higher of 80% of the window and the window minus 60,000 tokens). Normal for subagent compactions and idle compaction.
-- `gate_skip_repeat`, `gate_skip_subagent`: a subagent's compaction was let through and kept away from the main conversation's request.
+- `gate_skip_not_main`: the main conversation was below the floor (the lower of 78% of the window and the window minus 45,000 tokens). Normal for subagent compactions and idle compaction.
+- `gate_skip_subagent`: a subagent was active when the main conversation neared compaction, so no handoff was requested.
+- `gate_skip_repeat`, or `gate_skip_subagent` while a request is pending: a subagent's compaction was let through and kept away from the main conversation's request.
 - `gate_block_first` then `stop_block`: a handoff was requested.
-- `stop_give_up`, `gate_give_up_margin`: the handoff wasn't written in time, so compaction went ahead normally.
+- `stop_give_up`, `gate_give_up_margin`, `gate_give_up_blocks`, `gate_give_up_context_limit`: the handoff wasn't written in time, so compaction went ahead normally.
 - `load_missing`: a handoff was requested but never written; the recovery notice was printed.
 - `error`: the hook hit an exception and let compaction through.
 

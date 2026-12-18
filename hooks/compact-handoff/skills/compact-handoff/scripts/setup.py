@@ -153,11 +153,21 @@ def step_claude_md(apply):
 
 
 def git_excludes_path():
+    """(the global excludes file git reads, whether git is installed).
+
+    With core.excludesFile unset, git reads $XDG_CONFIG_HOME/git/ignore, or
+    ~/.config/git/ignore. Setting core.excludesFile would make git stop reading
+    that file, so this step never sets it: it appends to whichever file git
+    already reads. --includes sees a value set through include.path."""
     try:
-        out = subprocess.run(["git", "config", "--global", "core.excludesFile"], capture_output=True, text=True).stdout.strip()
+        out = subprocess.run(["git", "config", "--global", "--includes", "core.excludesFile"],
+                             capture_output=True, text=True).stdout.strip()
     except FileNotFoundError:
         return None, False
-    return (os.path.expanduser(out) if out else None), True
+    if out:
+        return os.path.expanduser(out), True
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.join(base, "git", "ignore"), True
 
 
 def step_gitignore(apply):
@@ -165,22 +175,18 @@ def step_gitignore(apply):
     if not has_git:
         report("warn", "git excludes", "git not found; skipped")
         return
-    set_config = path is None
-    path = path or os.path.expanduser("~/.gitignore_global")
     lines = open(path).read().splitlines() if os.path.exists(path) else []
-    if GITIGNORE_LINE in (l.strip() for l in lines) and not set_config:
+    if GITIGNORE_LINE in (l.strip() for l in lines):
         report("ok", "git excludes", f"{GITIGNORE_LINE} in {path}")
         return
     if not apply:
-        report("todo", "git excludes", f"add {GITIGNORE_LINE} to {path}" + (" and set core.excludesFile" if set_config else ""))
+        report("todo", "git excludes", f"add {GITIGNORE_LINE} to {path}")
         return
-    if GITIGNORE_LINE not in (l.strip() for l in lines):
-        with open(path, "a") as f:
-            prefix = "\n" if lines and lines[-1].strip() else ""
-            f.write(f"{prefix}# compact-handoff handoff documents\n{GITIGNORE_LINE}\n")
-    if set_config:
-        subprocess.run(["git", "config", "--global", "core.excludesFile", path], check=True)
-    report("changed", "git excludes", f"{GITIGNORE_LINE} in {path}" + (" (core.excludesFile set)" if set_config else ""))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a") as f:
+        prefix = "\n" if lines and lines[-1].strip() else ""
+        f.write(f"{prefix}# compact-handoff handoff documents\n{GITIGNORE_LINE}\n")
+    report("changed", "git excludes", f"{GITIGNORE_LINE} in {path}")
 
 
 def step_remove_claude_md():
@@ -291,7 +297,7 @@ def step_doctor(days):
         c = open_cycles.get(sid)
         if not c:
             continue
-        if ev in ("stop_give_up", "gate_give_up_margin"):
+        if ev == "stop_give_up" or str(ev).startswith("gate_give_up_"):
             c["gave_up"] = ev
         if ev == "nudge":
             c["nudged"] = True

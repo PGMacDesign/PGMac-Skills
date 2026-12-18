@@ -36,18 +36,28 @@ MIN_BYTES = int(os.environ.get("COMPACT_HANDOFF_MIN_BYTES", "500"))
 # gives up. Kept small because on a 200K model the default auto-compact point
 # already sits close to the hard limit.
 GIVE_UP_MARGIN = int(os.environ.get("COMPACT_HANDOFF_GIVE_UP_MARGIN", "30000"))
+# The margin alone can't end a hold on a 200K model: a first block near 170K
+# would need a response past the context limit. So the gate also gives up
+# after this many blocks (Claude Code can run the check twice per response,
+# so about three responses), or once the context is within CONTEXT_HEADROOM
+# tokens of the model's limit.
+GIVE_UP_BLOCKS = 6
+CONTEXT_HEADROOM = 20_000
 
 # Smallest auto-compact window Claude Code accepts (autoCompactWindow range).
 MIN_WINDOW = 100_000
 # The parent's last response must reach main_thread_floor() for a PreCompact to
-# count as the main thread's: at least this share of the threshold, and within
-# MAIN_THREAD_SLACK tokens of it. The newest pending messages (tool results, the
-# next prompt) are not in that figure yet, hence the headroom. The slack matters
-# on large windows: on a 500K window the main thread compacted at 467K and 473K,
-# while an in-process teammate compacted with the parent at 416K, which a share
-# alone (400K) let through.
-MAIN_THREAD_FRACTION = 0.8
-MAIN_THREAD_SLACK = int(os.environ.get("COMPACT_HANDOFF_MAIN_SLACK", "60000"))
+# count as the main thread's. Claude Code checks for compaction once the next
+# request would pass the lower of about 82% of the window (where it starts
+# preparing the summary early) and the window minus about 33K: observed at
+# 62K-65K on a 100K window, 250K on 300K and 486K-497K on 600K. If that first
+# check is let through, the early summary is applied later with no further
+# check, so the floor sits below it: the lower of this share of the window
+# and the window minus MAIN_THREAD_SLACK. A floor that low also covers sizes
+# where a subagent compacts with the parent large (416K on 500K), so a request
+# opens only while no subagent is active at all.
+MAIN_THREAD_FRACTION = 0.78
+MAIN_THREAD_SLACK = int(os.environ.get("COMPACT_HANDOFF_MAIN_SLACK", "45000"))
 # A subagent transcript written this recently counts as active when deciding
 # whose compaction a PreCompact is.
 SUBAGENT_ACTIVE_SECS = 120
@@ -232,6 +242,17 @@ def older_model(model):
     return version < NATIVE_1M_FROM[m.group(1)]
 
 
+def model_context(model):
+    """The model's context size: 200K for older models, else 1M."""
+    return OLDER_MODEL_WINDOW if older_model(model) else 1_000_000
+
+
+def near_context_limit(tokens, transcript_path):
+    if tokens is None:
+        return False
+    return tokens >= model_context(session_model(transcript_path)) - CONTEXT_HEADROOM
+
+
 def parse_window(value):
     """Tokens for a window setting, or None for unset, "auto" or unreadable.
     Like Claude Code, a bare number from 100 to 1000 means thousands."""
@@ -280,7 +301,7 @@ def compact_threshold(data, transcript_path=None):
 
 
 def main_thread_floor(threshold):
-    return max(threshold * MAIN_THREAD_FRACTION, threshold - MAIN_THREAD_SLACK)
+    return min(threshold * MAIN_THREAD_FRACTION, threshold - MAIN_THREAD_SLACK)
 
 
 def busy_subagent(transcript_path, parent_tokens):
@@ -402,7 +423,7 @@ def cmd_gate(data):
     # tell them apart, all erring toward "not main thread", which just means no
     # handoff this time:
     #   - the parent's own context must be near its threshold to open a request
-    #   - no active subagent may hold more context than the parent
+    #   - no subagent may be active when a request opens
     #   - a gate call that sees the same newest response as the previous one,
     #     while a subagent is active, is the subagent's. Claude Code can run the
     #     check twice between two main-thread responses (once before the tool
@@ -419,9 +440,11 @@ def cmd_gate(data):
         if now is None or now < main_thread_floor(threshold):
             log("gate_skip_not_main", sid=sid, now=now, threshold=threshold)
             return
-        sub = busy_subagent(data.get("transcript_path"), now)
-        if sub:
-            log("gate_skip_subagent", sid=sid, now=now, subagent=sub)
+        if subagent_active(data.get("transcript_path")):
+            log("gate_skip_subagent", sid=sid, now=now)
+            return
+        if near_context_limit(now, data.get("transcript_path")):
+            log("gate_skip_near_limit", sid=sid, now=now)
             return
         path = os.path.join(data.get("cwd") or os.getcwd(), f".claude-handoff-{sid}.md")
         state = {
@@ -464,12 +487,15 @@ def cmd_gate(data):
         set_pending_marker(sid, False)
         log("gate_allow", sid=sid, status="ready")
         return
-    if state.get("first_usage") is not None and now is not None and now > state["first_usage"] + GIVE_UP_MARGIN:
+    past_margin = state.get("first_usage") is not None and now is not None and now > state["first_usage"] + GIVE_UP_MARGIN
+    too_many = state.get("blocks", 0) >= GIVE_UP_BLOCKS
+    if past_margin or too_many or near_context_limit(now, transcript):
         state["status"] = "failed"
         state["last_allow"] = "main"
         write_state(state)
         set_pending_marker(sid, False)
-        log("gate_give_up_margin", sid=sid, first_usage=state["first_usage"], now=now)
+        reason = "margin" if past_margin else "blocks" if too_many else "context_limit"
+        log("gate_give_up_" + reason, sid=sid, first_usage=state["first_usage"], now=now, blocks=state.get("blocks"))
         return
     state["blocks"] = state.get("blocks", 0) + 1
     write_state(state)
@@ -556,10 +582,23 @@ def freedesktop_trash(path, name):
         raise
 
 
+def private_temp_dir():
+    """A folder only this user can read, inside the OS temp folder. On Linux the
+    temp folder is shared, and a handoff holds conversation details."""
+    d = os.path.join(tempfile.gettempdir(), f"compact-handoff-{os.getuid() if hasattr(os, 'getuid') else 'user'}")
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    st = os.lstat(d)
+    if not os.path.isdir(d) or os.path.islink(d) or (hasattr(os, "getuid") and st.st_uid != os.getuid()):
+        raise OSError("temp archive folder isn't ours")
+    os.chmod(d, 0o700)
+    return d
+
+
 def archive_targets():
     """Where a used handoff goes, in order: COMPACT_HANDOFF_ARCHIVE if set, else the
     platform's trash (macOS ~/.Trash, the freedesktop trash on Linux), then the
-    OS temp folder. Windows' Recycle Bin needs its shell API, so it gets the temp folder."""
+    OS temp folder (a private folder inside it). Windows' Recycle Bin needs its
+    shell API, so it gets the temp folder."""
     override = os.environ.get("COMPACT_HANDOFF_ARCHIVE")
     if override:
         targets = [os.path.expanduser(p) for p in override.split(os.pathsep) if p]
@@ -569,14 +608,20 @@ def archive_targets():
         targets = [freedesktop_trash]
     else:
         targets = []
-    return targets + [tempfile.gettempdir()]
+    return targets + [private_temp_dir]
 
 
 def archive(path, sid):
     name = f"{time.strftime('%Y%m%d-%H%M%S')}-claude-handoff-{sid}.md"
+    try:
+        os.chmod(path, 0o600)  # it holds conversation details; keep it private wherever it lands
+    except OSError:
+        pass
     for target in archive_targets():
         try:
-            if callable(target):
+            if target is private_temp_dir:
+                target = private_temp_dir()
+            elif callable(target):
                 return target(path, name)
             if not os.path.isdir(target):
                 continue
