@@ -36,7 +36,7 @@ Bump `metadata.version` in the skill's frontmatter, or `version` in the hook's `
 ## Before you open a PR
 
 - Only contribute work you wrote or have the right to share under the MIT license.
-- No secrets, personal details, or text, recipes or images copied from elsewhere.
+- No secrets, personal details, or text, recipes or images copied from elsewhere, unless its license allows it and you include its license notice (for example a `THIRD_PARTY_NOTICES.md` in the folder).
 - No em-dash characters. CI will flag them.
 
 ## Contact

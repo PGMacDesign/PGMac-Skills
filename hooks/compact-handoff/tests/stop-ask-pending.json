@@ -1,0 +1,24 @@
+{
+  "name": "refuses to end the turn while a handoff is pending, with the handoff rules",
+  "input": {
+    "session_id": "sess-json",
+    "transcript_path": "t.jsonl",
+    "hook_event_name": "Stop",
+    "stop_hook_active": false
+  },
+  "expect": {
+    "outcome": "deny",
+    "message_contains": [
+      "handoff.md",
+      "suggested skills",
+      "Redact any sensitive information"
+    ]
+  },
+  "files": {
+    "t.jsonl": "{\"type\": \"assistant\", \"message\": {\"id\": \"msg_1\", \"model\": \"claude-opus-5-5\", \"usage\": {\"input_tokens\": 5, \"cache_read_input_tokens\": 194995, \"cache_creation_input_tokens\": 0}}}\n"
+  },
+  "home_files": {
+    ".claude/settings.json": "{\"autoCompactWindow\": 200000}",
+    ".claude/compact-handoff/state/sess-json.json": "{\"session_id\": \"sess-json\", \"status\": \"pending\", \"path\": \"handoff.md\", \"requested_at\": 0, \"first_usage\": 190000, \"last_seen\": \"msg_0\", \"transcript_path\": \"t.jsonl\", \"blocks\": 1, \"delivered\": false}"
+  }
+}

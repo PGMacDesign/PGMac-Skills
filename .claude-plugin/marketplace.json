@@ -19,6 +19,7 @@
         "pgmac-design",
         "pgmac-engineering",
         "pgmac-media",
+        "pgmac-hook-compact-handoff",
         "pgmac-hook-elevator-pitch-guard"
       ]
     },
@@ -29,6 +30,7 @@
       "strict": false,
       "skills": [],
       "dependencies": [
+        "pgmac-hook-compact-handoff",
         "pgmac-hook-elevator-pitch-guard"
       ]
     },
@@ -70,6 +72,63 @@
       "skills": [
         "./skills/media/youtube-qa"
       ]
+    },
+    {
+      "name": "pgmac-hook-compact-handoff",
+      "description": "Before auto-compaction, has Claude write a handoff document with the full conversation in view, then loads it back in right after. Falls back to plain compaction.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./hooks/compact-handoff/skills/compact-handoff"
+      ],
+      "hooks": {
+        "PreCompact": [
+          {
+            "matcher": "auto",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/compact-handoff/compact_handoff.py\" gate",
+                "timeout": 30
+              }
+            ]
+          }
+        ],
+        "Stop": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/compact-handoff/compact_handoff.py\" stop",
+                "timeout": 30
+              }
+            ]
+          }
+        ],
+        "PostToolUse": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/compact-handoff/nudge.sh\"",
+                "timeout": 30
+              }
+            ]
+          }
+        ],
+        "SessionStart": [
+          {
+            "matcher": "compact",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/compact-handoff/compact_handoff.py\" load",
+                "timeout": 30
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "name": "pgmac-hook-elevator-pitch-guard",

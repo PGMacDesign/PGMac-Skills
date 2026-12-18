@@ -1,0 +1,8 @@
+{
+  "title": "Compact handoff",
+  "description": "Before auto-compaction, has Claude write a handoff document with the full conversation in view, then loads it back in right after. Falls back to plain compaction.",
+  "version": "0.1.0",
+  "status": "beta",
+  "license": "MIT",
+  "credits": "Handoff content rules from Matt Pocock's handoff skill (github.com/mattpocock/skills), MIT"
+}
