@@ -1,0 +1,27 @@
+{
+  "description": "Holds auto-compaction until Claude writes a handoff document, then loads it back in after compaction.",
+  "hooks": {
+    "PreCompact": [
+      {
+        "matcher": "auto",
+        "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/compact-handoff/compact_handoff.py\" gate", "timeout": 30 }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/compact-handoff/compact_handoff.py\" stop", "timeout": 30 }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/compact-handoff/nudge.sh\"", "timeout": 30 }]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/compact-handoff/compact_handoff.py\" load", "timeout": 30 }]
+      }
+    ]
+  }
+}

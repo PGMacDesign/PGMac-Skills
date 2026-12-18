@@ -1,0 +1,26 @@
+{
+  "name": "loads the handoff back in after compaction",
+  "input": {
+    "session_id": "sess-json",
+    "transcript_path": "t.jsonl",
+    "hook_event_name": "SessionStart",
+    "source": "compact"
+  },
+  "expect": {
+    "outcome": "allow",
+    "message_contains": [
+      "Planted fact: the build uses port 4100.",
+      "request is closed"
+    ]
+  },
+  "files": {
+    "t.jsonl": "{\"type\": \"assistant\", \"message\": {\"id\": \"msg_1\", \"model\": \"claude-opus-5-5\", \"usage\": {\"input_tokens\": 5, \"cache_read_input_tokens\": 39995, \"cache_creation_input_tokens\": 0}}}\n",
+    "handoff.md": "# Handoff\n\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\nPlanted fact: the build uses port 4100.\n"
+  },
+  "home_files": {
+    ".claude/settings.json": "{\"autoCompactWindow\": 200000}",
+    ".Trash/.keep": "",
+    ".local/share/Trash/.keep": "",
+    ".claude/compact-handoff/state/sess-json.json": "{\"session_id\": \"sess-json\", \"status\": \"ready\", \"path\": \"handoff.md\", \"requested_at\": 0, \"first_usage\": 190000, \"last_seen\": \"msg_0\", \"transcript_path\": \"t.jsonl\", \"blocks\": 1, \"delivered\": false, \"last_allow\": \"main\"}"
+  }
+}

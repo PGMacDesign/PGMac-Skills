@@ -127,6 +127,7 @@ Every hook at once: `/plugin install pgmac-hooks@pgmac-skills`
 
 | Hook | What it does | Status | Version | Install |
 | --- | --- | --- | --- | --- |
+| [`pgmac-hook-compact-handoff`](hooks/compact-handoff/README.md) | Before auto-compaction, has Claude write a handoff document with the full conversation in view, then loads it back in right after. Falls back to plain compaction. | beta | 0.1.0 | `/plugin install pgmac-hook-compact-handoff@pgmac-skills` |
 | [`pgmac-hook-elevator-pitch-guard`](hooks/elevator-pitch-guard/README.md) | Reminds Claude to put an Elevator pitch line in every pull request it opens, or blocks the PR until it does. Best-effort. Pairs with the [`feature-elevator-pitch`](skills/engineering/feature-elevator-pitch/SKILL.md) skill. | beta | 0.1.0 | `/plugin install pgmac-hook-elevator-pitch-guard@pgmac-skills` |
 
 <!-- END GENERATED HOOKS -->

@@ -46,7 +46,7 @@ This is a public repository of Agent Skills and Claude Code hooks. Every commit 
 ## Never commit
 
 - Personal info, absolute home-directory paths, employer or internal names, secrets or tokens.
-- Third-party text, recipes or images copied verbatim.
+- Third-party text, recipes or images copied verbatim, unless its license allows copying and its license notice ships alongside it (for example a `THIRD_PARTY_NOTICES.md` in the hook or skill folder).
 - Em-dash characters. Use commas, colons, parentheses or separate sentences. CI enforces this.
 
 ## Workflow
