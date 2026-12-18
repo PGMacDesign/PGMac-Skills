@@ -94,6 +94,14 @@ def subagent_file(T, tokens, age=0):
     return p
 
 
+def idle_subagents(T):
+    """Ages every subagent transcript past SUBAGENT_ACTIVE_SECS: the subagent finished."""
+    d = os.path.join(os.path.splitext(T)[0], "subagents")
+    for n in (os.listdir(d) if os.path.isdir(d) else []):
+        t = time.time() - 600
+        os.utime(os.path.join(d, n), (t, t))
+
+
 SID = "sess-1"
 
 # Request 1: no pointer summary without a document
@@ -245,6 +253,7 @@ root, home, arch, A, B, T, env = fresh()
 check("sub2 main request opens", gate(SID, A, T, env) == "block")
 subagent_file(T, 50000)
 check("sub2 repeat (subagent) passes, state untouched", gate(SID, A, T, env, repeat=True) == "allow" and state(home, SID)["blocks"] == 1 and state(home, SID)["status"] == "pending")
+idle_subagents(T)
 check("sub2 next main request still blocks", gate(SID, A, T, env) == "block" and state(home, SID)["blocks"] == 2)
 root, home, arch, A, B, T, env = fresh()
 env3 = dict(env)
@@ -296,6 +305,7 @@ subagent_file(T, 50000)
 check("sub6 repeat with valid file: allowed as other, still pending", gate(SID, A, T, env, repeat=True) == "allow" and state(home, SID)["status"] == "pending" and state(home, SID)["last_allow"] == "other")
 out = run("load", {"session_id": SID, "source": "compact", "transcript_path": T}, env)
 check("sub6 load after a subagent's compaction is silent and keeps record and file", out == "" and state(home, SID) is not None and os.path.exists(p))
+idle_subagents(T)
 check("sub6 next main request releases", gate(SID, A, T, env) == "allow" and state(home, SID)["status"] == "ready" and state(home, SID)["last_allow"] == "main")
 out = run("load", {"session_id": SID, "source": "compact", "transcript_path": T}, env)
 check("sub6 main load prints the handoff and closes the request", "# Handoff" in out and "request is closed" in out and state(home, SID) is None)
@@ -582,6 +592,40 @@ root, home, arch, A, B, T, env = fresh()
 envw = dict(env, CLAUDE_CODE_AUTO_COMPACT_WINDOW="200000")
 write_usage(T, 185000, model=OPUS)
 check("give4 a 1M model at 185K still opens a request", gate(SID, A, T, envw) == "block")
+
+# A smaller subagent compacting after the parent's newest response never takes
+# the parent's waiting handoff.
+root, home, arch, A, B, T, env = fresh()
+gate(SID, A, T, env)
+write_handoff(state(home, SID)["path"])
+write_usage(T, 201000)
+subagent_file(T, 40000)
+check("sub7 a smaller active subagent's compaction after a new parent response is let through as other",
+      gate(SID, A, T, env, repeat=True) == "allow" and state(home, SID)["status"] == "pending" and state(home, SID)["last_allow"] == "other")
+out = run("load", {"session_id": SID, "source": "compact", "transcript_path": T}, env)
+check("sub7 and its loader prints nothing and keeps the parent's handoff", out == "" and os.path.exists(state(home, SID)["path"]))
+
+# Output tokens count toward the context near the model's limit.
+root, home, arch, A, B, T, env = fresh()
+envw = dict(env, CLAUDE_CODE_AUTO_COMPACT_WINDOW="200000")
+with open(T, "a") as f:
+    f.write(json.dumps({"type": "assistant", "message": {"id": "m_out", "model": "claude-sonnet-4-6",
+            "usage": {"input_tokens": 170000, "output_tokens": 15000}}}) + "\n")
+check("out1 170K in plus 15K out on a 200K model is within the headroom: no request", gate(SID, A, T, envw, repeat=True) == "allow" and state(home, SID) is None)
+
+# Headless runs: the end-of-turn ask never blocks, so it can't replace the run's
+# result; the request is closed as failed instead. Interactive runs still ask.
+root, home, arch, A, B, T, env = fresh()
+gate(SID, A, T, env)
+envh = dict(env, CLAUDE_CODE_ENTRYPOINT="sdk-cli")
+out = run("stop", {"session_id": SID, "transcript_path": T, "stop_hook_active": False}, envh)
+check("head1 headless Stop doesn't block and closes the request as failed", out == "" and state(home, SID)["status"] == "failed")
+check("head1 and the next compaction runs plain", gate(SID, A, T, env) == "allow")
+root, home, arch, A, B, T, env = fresh()
+gate(SID, A, T, env)
+envi = dict(env, CLAUDE_CODE_ENTRYPOINT="cli")
+out = run("stop", {"session_id": SID, "transcript_path": T, "stop_hook_active": False}, envi)
+check("head2 interactive Stop still asks", out and json.loads(out)["decision"] == "block" and state(home, SID)["status"] == "pending")
 
 fails = [r for r in results if not r[1]]
 if __name__ == "__main__":

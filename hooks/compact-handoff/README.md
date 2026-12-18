@@ -10,7 +10,7 @@ It works with no setup. The gate follows your auto-compact window the way Claude
 
 The plugin includes a `compact-handoff` skill that checks this and offers the optional pieces, each asked, never forced: turning off idle compaction, a short "Compact instructions" section for your CLAUDE.md, and a git exclude for handoff files. Ask Claude to "set up compact-handoff".
 
-Every session is gated, including headless `claude -p` runs: a long automation that crosses its window is asked for a handoff too.
+Every session is gated, including headless `claude -p` and SDK runs: a long automation that crosses its window is asked for a handoff mid-turn too. In a headless run the end-of-turn ask never blocks, because the reply written after the handoff would replace the run's result; if the handoff isn't written mid-turn, that compaction runs plain.
 
 ## How it works
 
@@ -35,7 +35,7 @@ The macOS Trash, the desktop trash on Linux (when `$XDG_DATA_HOME/Trash`, by def
 - **Subagents are never gated.** A subagent's compaction arrives with the parent's session ID and no subagent marker, so the gate identifies the main conversation another way, and every check errs toward letting compaction through without a handoff:
   - It opens a request only when the parent's own context is at the main-conversation floor: the lower of 78% of the window and the window minus 45,000 tokens (55K on a 100K window, 155K on 200K, 312K on 400K, 468K on 600K). Claude Code checks for compaction once the next request would pass the lower of about 82% of the window, where it starts preparing the summary early, and the window minus about 33,000 tokens. If that first check is let through, the early summary is applied later with no further check, so the floor sits just below it.
   - It never opens one while any subagent is active (its transcript written in the last 2 minutes), because at that floor a subagent's compaction can arrive with the parent's context just as large.
-  - While a request exists, a compaction that sees the same newest parent response as the previous one, while a subagent is active, is the subagent's, so it's let through without releasing or using up the handoff. With no subagent active, a repeat counts as the main conversation's: Claude Code can run the check twice between two of its responses.
+  - While a request exists, any compaction that arrives while a subagent is active is let through without releasing or using up the handoff, since it can't be told apart from a subagent's. With no subagent active, it's the main conversation's, even when Claude Code runs the check twice between two of its responses.
   - `Stop` and `PostToolUse` cancel a pending request when the parent is below the floor.
 
 ## Requirements

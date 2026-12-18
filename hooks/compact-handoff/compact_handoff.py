@@ -142,10 +142,12 @@ def last_response(transcript_path):
         msg = (entry.get("message") or {}) if entry.get("type") == "assistant" else {}
         usage = msg.get("usage")
         if usage:
+            # The response's own output is in the context for the next request too.
             tokens = (
                 usage.get("input_tokens", 0)
                 + usage.get("cache_read_input_tokens", 0)
                 + usage.get("cache_creation_input_tokens", 0)
+                + usage.get("output_tokens", 0)
             )
             return msg.get("id"), tokens
     return None, None
@@ -304,34 +306,6 @@ def main_thread_floor(threshold):
     return min(threshold * MAIN_THREAD_FRACTION, threshold - MAIN_THREAD_SLACK)
 
 
-def busy_subagent(transcript_path, parent_tokens):
-    """Name of an active subagent whose context is past the parent's, or None.
-
-    Subagents and in-process teammates write their transcripts under
-    <session>/subagents/. One that was just written and holds more context than the
-    parent is the likelier source of a PreCompact than the parent itself.
-    """
-    if not transcript_path or parent_tokens is None:
-        return None
-    d = os.path.join(os.path.splitext(transcript_path)[0], "subagents")
-    try:
-        names = [n for n in os.listdir(d) if n.endswith(".jsonl")]
-    except OSError:
-        return None
-    now = time.time()
-    for name in names:
-        p = os.path.join(d, name)
-        try:
-            if now - os.path.getmtime(p) > SUBAGENT_ACTIVE_SECS:
-                continue
-        except OSError:
-            continue
-        _, tokens = last_response(p)
-        if tokens is not None and tokens > parent_tokens:
-            return name
-    return None
-
-
 def subagent_active(transcript_path):
     """True when any subagent transcript under <session>/subagents/ was written recently."""
     if not transcript_path:
@@ -466,13 +440,18 @@ def cmd_gate(data):
     # The not-main checks run before the document check: otherwise a subagent
     # compacting while a valid handoff waits would release it, and its loader
     # would print the main thread's handoff into the subagent.
-    sub = None
+    # While any subagent is active, a compaction can't be told apart from the
+    # main thread's (a subagent's arrives under the parent's session ID, after
+    # whatever the parent last said), so it's let through as someone else's
+    # without releasing or using up the request. With none active it's the
+    # main thread's, even when it sees the same newest response as the last
+    # call: Claude Code can check twice between two main-thread responses.
     transcript = data.get("transcript_path")
-    repeat = msg_id == state.get("last_seen") and subagent_active(transcript)
-    if msg_id is None or repeat or (sub := busy_subagent(transcript, now)):
+    sub = subagent_active(transcript)
+    if msg_id is None or sub:
         state["last_allow"] = "other"
         write_state(state)
-        log("gate_skip_subagent" if sub else "gate_skip_repeat", sid=sid, msg_id=msg_id, subagent=sub)
+        log("gate_skip_subagent" if sub else "gate_skip_unreadable", sid=sid, msg_id=msg_id)
         return
     state["last_seen"] = msg_id
     if state["status"] != "pending":
@@ -510,6 +489,16 @@ def cmd_stop(data):
         return
     if below_main_floor(state, data):
         cancel_request(state, "stop_cancel_not_main")
+        return
+    if os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk"):
+        # Headless (claude -p, the SDK): blocking Stop makes the model reply
+        # again after writing the handoff, and that later reply replaces the
+        # run's result. Give up instead, keeping the record (and its block
+        # count) so the next compaction runs plain; the mid-turn ask still works.
+        state["status"] = "failed"
+        write_state(state)
+        set_pending_marker(sid, False)
+        log("stop_give_up_headless", sid=sid)
         return
     if data.get("stop_hook_active"):
         # The ask already went out once this turn and the file still isn't there.

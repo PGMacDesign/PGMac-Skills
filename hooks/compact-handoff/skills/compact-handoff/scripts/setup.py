@@ -297,7 +297,7 @@ def step_doctor(days):
         c = open_cycles.get(sid)
         if not c:
             continue
-        if ev == "stop_give_up" or str(ev).startswith("gate_give_up_"):
+        if str(ev).startswith(("stop_give_up", "gate_give_up_")):
             c["gave_up"] = ev
         if ev == "nudge":
             c["nudged"] = True

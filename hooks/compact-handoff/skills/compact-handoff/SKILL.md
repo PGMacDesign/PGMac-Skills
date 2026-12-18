@@ -51,9 +51,9 @@ For detail, read `log.jsonl` in the state folder (`~/.claude/compact-handoff/`, 
 - `gate_skip_no_window`: the session's model couldn't be read from its transcript, so the compaction was left plain.
 - `gate_skip_not_main`: the main conversation was below the floor (the lower of 78% of the window and the window minus 45,000 tokens). Normal for subagent compactions and idle compaction.
 - `gate_skip_subagent`: a subagent was active when the main conversation neared compaction, so no handoff was requested.
-- `gate_skip_repeat`, or `gate_skip_subagent` while a request is pending: a subagent's compaction was let through and kept away from the main conversation's request.
+- `gate_skip_subagent` while a request is pending: a compaction arrived while a subagent was active, so it was let through and kept away from the main conversation's request.
 - `gate_block_first` then `stop_block`: a handoff was requested.
-- `stop_give_up`, `gate_give_up_margin`, `gate_give_up_blocks`, `gate_give_up_context_limit`: the handoff wasn't written in time, so compaction went ahead normally.
+- `stop_give_up`, `stop_give_up_headless`, `gate_give_up_margin`, `gate_give_up_blocks`, `gate_give_up_context_limit`: the handoff wasn't written in time, so compaction went ahead normally.
 - `load_missing`: a handoff was requested but never written; the recovery notice was printed.
 - `error`: the hook hit an exception and let compaction through.
 
