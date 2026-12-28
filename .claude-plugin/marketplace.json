@@ -61,7 +61,8 @@
       "strict": false,
       "skills": [
         "./skills/engineering/derive-invariants",
-        "./skills/engineering/feature-elevator-pitch"
+        "./skills/engineering/feature-elevator-pitch",
+        "./skills/engineering/process-runbook"
       ]
     },
     {

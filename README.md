@@ -100,6 +100,7 @@ Claude Code: `/plugin install pgmac-engineering@pgmac-skills`
 | --- | --- | --- | --- | --- |
 | [`derive-invariants`](skills/engineering/derive-invariants/SKILL.md) | Writes down the always-true rules (invariants) that a feature's async and stateful parts must obey, before anyone builds it. | beta | 0.1.0 | [Download](https://github.com/PGMacDesign/PGMac-Skills/releases/latest/download/derive-invariants.zip) |
 | [`feature-elevator-pitch`](skills/engineering/feature-elevator-pitch/SKILL.md) | Turns a code change into a one-to-three sentence elevator pitch that says who benefits and how, in plain words instead of implementation details. Pairs with the [`pgmac-hook-elevator-pitch-guard`](hooks/elevator-pitch-guard/README.md) hook. | beta | 0.1.0 | [Download](https://github.com/PGMacDesign/PGMac-Skills/releases/latest/download/feature-elevator-pitch.zip) |
+| [`process-runbook`](skills/engineering/process-runbook/SKILL.md) | Writes a one-off runbook for a procedure someone will run by hand: a copy-button HTML page plus matching markdown, with verified expected outputs, stop gates and a real rollback. | beta | 0.1.0 | [Download](https://github.com/PGMacDesign/PGMac-Skills/releases/latest/download/process-runbook.zip) |
 
 ### Media
 

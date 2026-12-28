@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- REPLACE: title -->
+<title>Runbook: {{SHORT_TITLE}}</title>
+<style>
+  /* ---- Palette. Reusable as-is. Follows the OS theme; a data-theme attribute on <html>
+     (set by a theme toggle, if the page has one) overrides it in either direction. ---- */
+  :root{
+    --bg:#f7f7f8; --panel:#ffffff; --ink:#16181d; --muted:#5f6673;
+    --line:#e3e5ea; --accent:#2563eb; --accent-soft:#eff4ff;
+    --warn:#b45309; --warn-bg:#fff8eb; --warn-line:#f3d9a4;
+    --danger:#b42318; --danger-bg:#fef3f2; --danger-line:#fcc9c4;
+    --ok:#067647; --ok-bg:#f0fdf4; --ok-line:#bbf7d0;
+    --code-bg:#1a1d23; --code-ink:#e6e8ec;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  :root[data-theme="dark"]{
+    --bg:#0e1014; --panel:#15181e; --ink:#e8eaee; --muted:#9aa2b1;
+    --line:#272b33; --accent:#6ea8fe; --accent-soft:#182130;
+    --warn:#e0a94a; --warn-bg:#241d0f; --warn-line:#4a3a1a;
+    --danger:#f08b84; --danger-bg:#2a1514; --danger-line:#5a2622;
+    --ok:#5fd39a; --ok-bg:#0f1f18; --ok-line:#1f4433;
+    --code-bg:#0a0c10; --code-ink:#e6e8ec;
+  }
+  @media (prefers-color-scheme:dark){
+    :root:not([data-theme="light"]){
+      --bg:#0e1014; --panel:#15181e; --ink:#e8eaee; --muted:#9aa2b1;
+      --line:#272b33; --accent:#6ea8fe; --accent-soft:#182130;
+      --warn:#e0a94a; --warn-bg:#241d0f; --warn-line:#4a3a1a;
+      --danger:#f08b84; --danger-bg:#2a1514; --danger-line:#5a2622;
+      --ok:#5fd39a; --ok-bg:#0f1f18; --ok-line:#1f4433;
+      --code-bg:#0a0c10; --code-ink:#e6e8ec;
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    padding:32px 20px 96px;
+  }
+  .wrap{max-width:860px;margin:0 auto;position:relative}
+
+  header h1{font-size:26px;margin:0 0 6px;letter-spacing:-.3px}
+  header p.sub{margin:0 0 24px;color:var(--muted);font-size:14px}
+
+  .facts{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 18px;margin:0 0 28px}
+  .facts dl{display:grid;grid-template-columns:180px 1fr;gap:0;margin:0}
+  .facts dt{padding:11px 0;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+  .facts dd{padding:11px 0;margin:0;border-top:1px solid var(--line);font-size:14px}
+  .facts dl > dt:first-of-type, .facts dl > dt:first-of-type + dd{border-top:none}
+  .facts code{font-family:var(--mono);font-size:12.5px;word-break:break-all}
+  @media (max-width:620px){
+    .facts dl{grid-template-columns:1fr}
+    .facts dd{padding-top:0;border-top:none}
+    .facts dt{padding-bottom:2px}
+  }
+
+  .step{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px 22px;margin:0 0 16px}
+  .step h2{font-size:17px;margin:0 0 4px;display:flex;align-items:center;gap:10px;letter-spacing:-.2px}
+  .num{flex:0 0 auto;width:26px;height:26px;border-radius:7px;background:var(--accent);color:#fff;
+       font-size:13px;font-weight:600;display:grid;place-items:center}
+  .step > p{margin:0 0 14px;color:var(--muted);font-size:14px}
+  .step > p:last-child{margin-bottom:0}
+
+  .code{position:relative;margin:0 0 12px}
+  .code:last-child{margin-bottom:0}
+  pre{
+    margin:0;background:var(--code-bg);color:var(--code-ink);border-radius:8px;
+    padding:16px 58px 16px 16px;           /* right pad keeps text clear of the copy button */
+    overflow-x:auto;font-family:var(--mono);font-size:13px;line-height:1.65;
+    -webkit-text-size-adjust:100%;
+  }
+  button.copy{
+    position:absolute;top:9px;right:9px;background:rgba(255,255,255,.08);color:#cfd4dd;
+    border:1px solid rgba(255,255,255,.15);border-radius:6px;
+    font:500 11.5px/1 -apple-system,sans-serif;padding:7px 10px;cursor:pointer;transition:.12s;
+  }
+  button.copy:hover{background:rgba(255,255,255,.16);color:#fff}
+  button.copy.done{background:var(--ok);border-color:var(--ok);color:#fff}
+
+  .expect{border-left:3px solid var(--ok);background:var(--ok-bg);padding:10px 14px;
+          border-radius:0 6px 6px 0;margin:0 0 12px;font-size:13.5px}
+  .expect b{color:var(--ok)}
+  .expect code{font-family:var(--mono);font-size:12.5px}
+
+  .note{border:1px solid var(--line);background:var(--accent-soft);padding:12px 14px;
+        border-radius:8px;margin:0 0 12px;font-size:13.5px}
+  .warn{border:1px solid var(--warn-line);background:var(--warn-bg);padding:12px 14px;
+        border-radius:8px;margin:0 0 12px;font-size:13.5px}
+  .warn b{color:var(--warn)}
+  .stop{border:1px solid var(--danger-line);background:var(--danger-bg);padding:12px 14px;
+        border-radius:8px;margin:0 0 12px;font-size:13.5px}
+  .stop b{color:var(--danger)}
+
+  h3.sec{font-size:13px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);
+         margin:36px 0 12px;font-weight:600}
+  ul{margin:0 0 12px;padding-left:20px;font-size:14px}
+  li{margin-bottom:5px}
+  ul:last-child{margin-bottom:0}
+  code.inl{font-family:var(--mono);font-size:12.5px;background:var(--bg);
+           border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+  .step .code + .expect{margin-top:-2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- ============ REPLACE BLOCK 1: header ============ -->
+<header>
+  <h1>{{WHAT_THIS_DOES}}</h1>
+  <p class="sub">{{SUBJECT}} &middot; {{TICKET_ID}} &middot; {{NATURE_OF_OPERATION}}</p>
+</header>
+
+<!-- ============ REPLACE BLOCK 2: facts ============
+     Keep every row below. The "comes back free" and "not doing" rows exist to preempt the two
+     questions the operator would otherwise stop and re-derive halfway through.               -->
+<div class="facts">
+  <dl>
+    <dt>Target</dt>          <dd>{{CUSTOMER_OR_SYSTEM}}</dd>
+    <dt>{{ID_LABEL}}</dt>    <dd><code>{{ID_VALUE}}</code></dd>
+    <dt>Changing</dt>        <dd>{{WHAT_AND_HOW_MANY}}</dd>
+    <dt>Comes back free</dt> <dd>{{SIDE_EFFECTS_THAT_RESOLVE_THEMSELVES}}</dd>
+    <dt>Not doing</dt>       <dd>{{DELIBERATE_EXCLUSION}}, {{WHY_EXCLUDED}}</dd>
+    <dt>Est. time</dt>       <dd>{{MINUTES}}</dd>
+  </dl>
+</div>
+
+<!-- ============ REPLACE BLOCK 3: steps ============
+     Shape: open access -> build selection -> count -> break down -> snapshot -> mutate -> verify
+     -> eyeball. Nothing destructive before the snapshot.
+
+     Per step, use only the callouts that apply:
+       .expect  every command that returns something. Exact output, verified against the live
+                system BEFORE it went in this page. Never a plausible-looking guess.
+       .stop    at a decision point. Name the tempting wrong move, do not just say "verify".
+       .warn    a trap, placed at the step where it bites, with its mechanism.
+       .note    context or a why that is useful but not dangerous to miss.                     -->
+
+<div class="step">
+  <h2><span class="num">1</span> {{OPEN_ACCESS}}</h2>
+  <p>{{ONE_LINE_ON_WHAT_THIS_DOES}}</p>
+  <div class="code">
+    <pre><code>{{COMMAND}}</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+  <!-- Any flag whose absence fails SILENTLY rather than erroring belongs here, with the consequence. -->
+  <div class="note">{{ACCESS_PREREQS_AND_SILENT_FAILURE_MODES}}</div>
+</div>
+
+<div class="step">
+  <h2><span class="num">2</span> {{BUILD_THE_SELECTION}}</h2>
+  <p>Paste the whole block. It only builds the query, it changes nothing.</p>
+  <div class="code">
+    <pre><code>{{SELECTION_COMMAND}}</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+  <div class="expect"><b>Expect:</b> <code>{{EXACT_COUNT}}</code></div>
+  <div class="stop"><b>If it isn't {{EXACT_COUNT}}, stop.</b> {{THE_TEMPTING_WRONG_MOVE_NAMED}}</div>
+  <div class="note">{{WHY_A_NON_OBVIOUS_FILTER_IS_THERE_AND_WHAT_BREAKS_WITHOUT_IT}}</div>
+</div>
+
+<div class="step">
+  <h2><span class="num">3</span> Save the undo list</h2>
+  <p>This is your rollback and your evidence. Do not skip it.</p>
+  <div class="code">
+    <pre><code>{{SNAPSHOT_COMMAND}}</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+  <div class="expect"><b>Expect:</b> <code>{{EXPECTED_SNAPSHOT_OUTPUT}}</code></div>
+  <!-- Say where the state dies, at the step that produces the artifact. -->
+  <div class="warn"><b>Copy that output somewhere durable</b> before going further. {{WHERE_STATE_DIES}}</div>
+  <!-- Concrete stakes, not "back up first". Boilerplate gets skipped. -->
+  <div class="note">{{WHY_THIS_SNAPSHOT_IS_THE_ONLY_COPY}}</div>
+</div>
+
+<div class="step">
+  <h2><span class="num">4</span> {{THE_MUTATION}}</h2>
+  <p>{{BATCHING_AND_HOW_LONG_IT_TAKES}}</p>
+  <div class="code">
+    <pre><code>{{MUTATION_COMMAND}}</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+  <div class="expect"><b>Expect:</b> <code>{{EXPECTED_PROGRESS_OUTPUT}}</code></div>
+  <div class="warn"><b>{{THE_TRAP}}</b> {{THE_MECHANISM_BEHIND_IT}}</div>
+</div>
+
+<div class="step">
+  <h2><span class="num">5</span> Verify</h2>
+  <!-- One command per property worth proving. Positive, negative, and side effect. -->
+  <div class="code">
+    <pre><code>{{VERIFY_COMMAND_1}}</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+  <div class="expect"><b>Expect:</b> <code>{{VALUE}}</code>, {{WHAT_THAT_PROVES}}</div>
+  <div class="code">
+    <pre><code>{{VERIFY_COMMAND_2}}</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+  <div class="expect"><b>Expect:</b> <code>{{VALUE}}</code>, {{WHAT_THAT_PROVES}}</div>
+</div>
+
+<div class="step">
+  <h2><span class="num">6</span> Eyeball it</h2>
+  <p>{{WHAT_TO_LOOK_AT_AND_WHAT_GOOD_LOOKS_LIKE}}</p>
+  <div class="code">
+    <pre><code>{{URL_OR_CHECK}}</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+</div>
+
+<!-- ============ REPLACE BLOCK 4: rollback ============
+     Real pasteable commands wired to the step 3 snapshot. Not a description of how to revert. -->
+<h3 class="sec">If you need to undo it</h3>
+<div class="step">
+  <p>{{HOW_TO_FEED_THE_SNAPSHOT_BACK_IN}}</p>
+  <div class="code">
+    <pre><code>{{ROLLBACK_COMMAND}}</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+</div>
+
+<!-- ============ REPLACE BLOCK 5: worth knowing ============
+     Side effects, what resolves itself, and specifically what will NOT so nobody hunts for it.
+     Time-boxed follow-ups go here too, with the expiry date attached.
+
+     Nothing about updating tickets or notifying people. The runbook is the procedure; comms vary
+     per operation and belong to whoever is running it.                                        -->
+<h3 class="sec">Worth knowing</h3>
+<div class="step">
+  <ul>
+    <li><b>{{GOOD_SIDE_EFFECT}}</b> {{WHY_IT_HAPPENS}}</li>
+    <li><b>{{REASSURANCE_ABOUT_A_FEARED_SIDE_EFFECT}}</b> {{WHY_IT_WONT_HAPPEN}}</li>
+    <li><b>{{WHAT_WILL_NOT_SELF_HEAL}}</b> {{AND_WHETHER_TO_BOTHER_FIXING_IT}}</li>
+    <li><b>{{TIME_BOXED_FOLLOW_UP}}</b> {{EXPIRES_ON_DATE_AND_WHETHER_IT_MATTERS}}</li>
+  </ul>
+</div>
+
+</div>
+
+<!-- Copy buttons. Reusable as-is: clipboard API with an execCommand fallback for file:// pages,
+     which is the common case here since these are opened as local files. -->
+<script>
+document.querySelectorAll('button.copy').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var code = btn.parentElement.querySelector('code');
+    var text = code.innerText;
+    var done = function(){
+      btn.textContent = 'Copied';
+      btn.classList.add('done');
+      setTimeout(function(){ btn.textContent='Copy'; btn.classList.remove('done'); }, 1400);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else { fallback(); }
+    function fallback(){
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch(e){ btn.textContent='Press ⌘C'; }
+      document.body.removeChild(ta);
+    }
+  });
+});
+</script>
+</body>
+</html>

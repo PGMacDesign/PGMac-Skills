@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runbook: Restore 184 Deleted Articles</title>
+<style>
+  /* ---- Palette. Reusable as-is. Follows the OS theme; a data-theme attribute on <html>
+     (set by a theme toggle, if the page has one) overrides it in either direction. ---- */
+  :root{
+    --bg:#f7f7f8; --panel:#ffffff; --ink:#16181d; --muted:#5f6673;
+    --line:#e3e5ea; --accent:#2563eb; --accent-soft:#eff4ff;
+    --warn:#b45309; --warn-bg:#fff8eb; --warn-line:#f3d9a4;
+    --danger:#b42318; --danger-bg:#fef3f2; --danger-line:#fcc9c4;
+    --ok:#067647; --ok-bg:#f0fdf4; --ok-line:#bbf7d0;
+    --code-bg:#1a1d23; --code-ink:#e6e8ec;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  :root[data-theme="dark"]{
+    --bg:#0e1014; --panel:#15181e; --ink:#e8eaee; --muted:#9aa2b1;
+    --line:#272b33; --accent:#6ea8fe; --accent-soft:#182130;
+    --warn:#e0a94a; --warn-bg:#241d0f; --warn-line:#4a3a1a;
+    --danger:#f08b84; --danger-bg:#2a1514; --danger-line:#5a2622;
+    --ok:#5fd39a; --ok-bg:#0f1f18; --ok-line:#1f4433;
+    --code-bg:#0a0c10; --code-ink:#e6e8ec;
+  }
+  @media (prefers-color-scheme:dark){
+    :root:not([data-theme="light"]){
+      --bg:#0e1014; --panel:#15181e; --ink:#e8eaee; --muted:#9aa2b1;
+      --line:#272b33; --accent:#6ea8fe; --accent-soft:#182130;
+      --warn:#e0a94a; --warn-bg:#241d0f; --warn-line:#4a3a1a;
+      --danger:#f08b84; --danger-bg:#2a1514; --danger-line:#5a2622;
+      --ok:#5fd39a; --ok-bg:#0f1f18; --ok-line:#1f4433;
+      --code-bg:#0a0c10; --code-ink:#e6e8ec;
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    padding:32px 20px 96px;
+  }
+  .wrap{max-width:860px;margin:0 auto;position:relative}
+
+  header h1{font-size:26px;margin:0 0 6px;letter-spacing:-.3px}
+  header p.sub{margin:0 0 24px;color:var(--muted);font-size:14px}
+
+  .facts{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 18px;margin:0 0 28px}
+  .facts dl{display:grid;grid-template-columns:180px 1fr;gap:0;margin:0}
+  .facts dt{padding:11px 0;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+  .facts dd{padding:11px 0;margin:0;border-top:1px solid var(--line);font-size:14px}
+  .facts dl > dt:first-of-type, .facts dl > dt:first-of-type + dd{border-top:none}
+  .facts code{font-family:var(--mono);font-size:12.5px;word-break:break-all}
+  @media (max-width:620px){
+    .facts dl{grid-template-columns:1fr}
+    .facts dd{padding-top:0;border-top:none}
+    .facts dt{padding-bottom:2px}
+  }
+
+  .step{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px 22px;margin:0 0 16px}
+  .step h2{font-size:17px;margin:0 0 4px;display:flex;align-items:center;gap:10px;letter-spacing:-.2px}
+  .num{flex:0 0 auto;width:26px;height:26px;border-radius:7px;background:var(--accent);color:#fff;
+       font-size:13px;font-weight:600;display:grid;place-items:center}
+  .step > p{margin:0 0 14px;color:var(--muted);font-size:14px}
+  .step > p:last-child{margin-bottom:0}
+
+  .code{position:relative;margin:0 0 12px}
+  .code:last-child{margin-bottom:0}
+  pre{
+    margin:0;background:var(--code-bg);color:var(--code-ink);border-radius:8px;
+    padding:16px 58px 16px 16px;           /* right pad keeps text clear of the copy button */
+    overflow-x:auto;font-family:var(--mono);font-size:13px;line-height:1.65;
+    -webkit-text-size-adjust:100%;
+  }
+  button.copy{
+    position:absolute;top:9px;right:9px;background:rgba(255,255,255,.08);color:#cfd4dd;
+    border:1px solid rgba(255,255,255,.15);border-radius:6px;
+    font:500 11.5px/1 -apple-system,sans-serif;padding:7px 10px;cursor:pointer;transition:.12s;
+  }
+  button.copy:hover{background:rgba(255,255,255,.16);color:#fff}
+  button.copy.done{background:var(--ok);border-color:var(--ok);color:#fff}
+
+  .expect{border-left:3px solid var(--ok);background:var(--ok-bg);padding:10px 14px;
+          border-radius:0 6px 6px 0;margin:0 0 12px;font-size:13.5px}
+  .expect b{color:var(--ok)}
+  .expect code{font-family:var(--mono);font-size:12.5px}
+
+  .note{border:1px solid var(--line);background:var(--accent-soft);padding:12px 14px;
+        border-radius:8px;margin:0 0 12px;font-size:13.5px}
+  .warn{border:1px solid var(--warn-line);background:var(--warn-bg);padding:12px 14px;
+        border-radius:8px;margin:0 0 12px;font-size:13.5px}
+  .warn b{color:var(--warn)}
+  .stop{border:1px solid var(--danger-line);background:var(--danger-bg);padding:12px 14px;
+        border-radius:8px;margin:0 0 12px;font-size:13.5px}
+  .stop b{color:var(--danger)}
+
+  h3.sec{font-size:13px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);
+         margin:36px 0 12px;font-weight:600}
+  ul{margin:0 0 12px;padding-left:20px;font-size:14px}
+  li{margin-bottom:5px}
+  ul:last-child{margin-bottom:0}
+  code.inl{font-family:var(--mono);font-size:12.5px;background:var(--bg);
+           border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+  .step .code + .expect{margin-top:-2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Restore 184 deleted articles</h1>
+  <p class="sub">Harbor Bakery workspace on Brightloom (fictional) &middot; one-time courtesy restore</p>
+</header>
+
+<div class="facts">
+  <dl>
+    <dt>Workspace</dt>
+    <dd>harbor-bakery (app.brightloom.example)</dd>
+    <dt>Workspace ID</dt>
+    <dd><code>00000000-feed-4bad-beef-c0ffee000001</code></dd>
+    <dt>Restoring</dt>
+    <dd>184 articles deleted on 2025-03-10 and 2025-03-12</dd>
+    <dt>Comes back free</dt>
+    <dd>131 comments and replies, 77 reactions (never deleted, just hidden behind their parent article)</dd>
+    <dt>Not restoring</dt>
+    <dd>96 auto-generated "Weekly digest" articles, the workspace owner asked to leave these deleted</dd>
+    <dt>Est. time</dt>
+    <dd>15 minutes</dd>
+  </dl>
+</div>
+
+<div class="step">
+  <h2><span class="num">1</span> Open a production console</h2>
+  <p>The <code class="inl">--writer</code> flag is required. Without it you land on a read-only replica and every write silently does nothing.</p>
+  <div class="code">
+    <pre><code>opsctl console brightloom-api --writer</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+  <div class="note">Needs VPN. The console session is recorded by the audit logger, which is what you want here, so leave <code class="inl">--quiet</code> off and there is a record.</div>
+</div>
+
+<div class="step">
+  <h2><span class="num">2</span> Define what you're restoring</h2>
+  <p>Paste the whole block. It only builds the query, it changes nothing.</p>
+  <div class="code">
+    <pre><code>WORKSPACE_ID = '00000000-feed-4bad-beef-c0ffee000001'
+
+scope = Article.with_deleted
+               .where(workspace_id: WORKSPACE_ID)
+               .where(kind: 'authored')
+               .where(deleted_at: Time.utc(2025, 3, 10)...Time.utc(2025, 3, 13))
+               .where('articles.created_at &lt;= articles.deleted_at')
+
+scope.count</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+  <div class="expect"><b>Expect:</b> <code>184</code></div>
+  <div class="stop"><b>If it isn't 184, stop.</b> Don't adjust the query to make the number fit. Ping me instead.</div>
+  <div class="note">
+    That last line matters. A "scheduled for later" article is stored as a deleted article with a future date, so
+    <code class="inl">created_at &lt;= deleted_at</code> is what separates a real deletion from a scheduled one.
+    Without it you'd publish 7 articles nobody meant to publish yet. The <code class="inl">kind: 'authored'</code>
+    filter is what leaves the 96 weekly digests out.
+  </div>
+</div>
+
+<div class="step">
+  <h2><span class="num">3</span> Sanity check the breakdown</h2>
+  <div class="code">
+    <pre><code>scope.joins(:section).group('sections.name').count</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+  <div class="expect">
+    <b>Expect:</b><br>
+    <code>{"Announcements"=&gt;102, "Recipes"=&gt;61, "Shop Updates"=&gt;21}</code>
+  </div>
+</div>
+
+<div class="step">
+  <h2><span class="num">4</span> Save the undo list</h2>
+  <p>This is your rollback and your evidence. Do not skip it.</p>
+  <div class="code">
+    <pre><code>ids      = scope.pluck(:id)
+snapshot = scope.pluck(:id, :deleted_at, :updated_at)
+
+puts ids.size
+puts snapshot.to_json</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+  <div class="expect"><b>Expect:</b> <code>184</code>, then a long line of JSON.</div>
+  <div class="warn">
+    <b>Copy that JSON out of your terminal and save it locally</b> before you go any further.
+    The console runs in a throwaway container, so anything written to disk there is gone when you exit.
+  </div>
+  <div class="note">
+    Restoring wipes the original <code class="inl">deleted_at</code> values, and those timestamps are the proof that
+    this was a person clicking delete rather than a bug. Once they're gone they're gone, so the snapshot is the only copy.
+  </div>
+</div>
+
+<div class="step">
+  <h2><span class="num">5</span> Restore</h2>
+  <p>Runs in batches of 25 with a short pause between. Takes about 5 seconds. Prints a dot per batch.</p>
+  <div class="code">
+    <pre><code>ids.each_slice(25) do |batch|
+  Article.with_deleted
+         .where(id: batch)
+         .update_all(deleted_at: nil, updated_at: Time.current)
+  print '.'
+  sleep 0.5
+end
+
+puts "\ndone: #{ids.size}"</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+  <div class="expect"><b>Expect:</b> <code>........done: 184</code></div>
+  <div class="warn">
+    <b>Use <code class="inl">ids</code>, not <code class="inl">scope</code>, inside the loop.</b>
+    <code class="inl">scope</code> re-runs the query every time it's touched, and after the first batch it stops
+    matching the rows you already restored. Step 4 froze the list for exactly this reason.
+  </div>
+</div>
+
+<div class="step">
+  <h2><span class="num">6</span> Verify</h2>
+  <div class="code">
+    <pre><code>Article.where(id: ids).count</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+  <div class="expect"><b>Expect:</b> <code>184</code>, all of them visible again.</div>
+  <div class="code">
+    <pre><code>Article.with_deleted.where(id: ids).where.not(deleted_at: nil).count</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+  <div class="expect"><b>Expect:</b> <code>0</code>, none still deleted.</div>
+  <div class="code">
+    <pre><code>Comment.where(article_id: ids).count</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+  <div class="expect"><b>Expect:</b> <code>131</code>, the comment threads that came back with them.</div>
+</div>
+
+<div class="step">
+  <h2><span class="num">7</span> Eyeball it</h2>
+  <p>Sign in to the workspace as a support admin and open the article list. You should see articles reappear going back to mid 2024 across all three sections, with their comment threads and reactions intact.</p>
+  <div class="code">
+    <pre><code>https://app.brightloom.example/w/harbor-bakery/articles</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+</div>
+
+<h3 class="sec">If you need to undo it</h3>
+<div class="step">
+  <p>Paste the JSON you saved in step 4 in place of <code class="inl">SNAPSHOT</code>. This puts every article back to its original deleted state, timestamps and all.</p>
+  <div class="code">
+    <pre><code>SNAPSHOT = [ ...paste the JSON from step 4 here... ]
+
+SNAPSHOT.each do |id, deleted_at, updated_at|
+  Article.with_deleted
+         .where(id: id)
+         .update_all(deleted_at: deleted_at, updated_at: updated_at)
+end
+
+puts "reverted: #{SNAPSHOT.size}"</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+</div>
+
+<h3 class="sec">Worth knowing</h3>
+<div class="step">
+  <ul>
+    <li><b>This also fixes the broken notification links.</b> About 240 "new comment" notifications were landing readers on a not-found page <i>because</i> their target article was deleted. The link is resolved when it's clicked, so the moment the articles are back the notifications work again.</li>
+    <li><b>Nobody gets re-notified.</b> "New article" emails fire on creation only, so restoring will not send subscribers 184 emails.</li>
+    <li><b>View counts do not come back.</b> Each article's counter was cleared on delete and there's no event log to replay, so re-adding them would be guesswork. Recommend leaving it and not raising it.</li>
+    <li><b>Everything else comes back on its own.</b> Comments, replies, reactions and attachments were never touched. They were only invisible because their parent article was hidden.</li>
+    <li><b>The restore leaves no audit trail.</b> Deletions aren't tracked in the workspace audit log, and neither are restores, so there will be no record this happened beyond the snapshot from step 4 and whatever you write down yourself.</li>
+    <li><b>The forensic evidence expires around Apr 9 to 11, 2025.</b> Request logs are kept for 30 days, so the records covering both deletion windows drop off then. Pull them beforehand if you think this could get re-opened; ignore it otherwise.</li>
+  </ul>
+</div>
+
+</div>
+
+<!-- Copy buttons. Reusable as-is: clipboard API with an execCommand fallback for file:// pages,
+     which is the common case here since these are opened as local files. -->
+<script>
+document.querySelectorAll('button.copy').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var code = btn.parentElement.querySelector('code');
+    var text = code.innerText;
+    var done = function(){
+      btn.textContent = 'Copied';
+      btn.classList.add('done');
+      setTimeout(function(){ btn.textContent='Copy'; btn.classList.remove('done'); }, 1400);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else { fallback(); }
+    function fallback(){
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch(e){ btn.textContent='Press ⌘C'; }
+      document.body.removeChild(ta);
+    }
+  });
+});
+</script>
+</body>
+</html>
