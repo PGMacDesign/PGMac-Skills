@@ -44,21 +44,36 @@ git rev-parse --git-dir >/dev/null 2>&1 || {
 
 # Resolve the target against the worktree list, so a bare name ("my-feature-worktree")
 # works as well as a full path. Matching on the basename is what makes the short form
-# usable, since these directories are named by generator, not by branch.
+# usable, since these directories are named by generator, not by branch. An exact path
+# match wins; otherwise the basename has to match exactly one worktree, because picking
+# the first of several would let `--yes --force` remove a checkout nobody named.
+# ENVIRON rather than `awk -v`, which would rewrite backslashes in the target.
+worktree_paths() {
+    git worktree list --porcelain | awk '/^worktree /{print substr($0,10)}'
+}
 resolve() {
-    git worktree list --porcelain | awk '/^worktree /{print substr($0,10)}' | while IFS= read -r wt; do
-        case "$wt" in
-            "$1") printf '%s\n' "$wt"; return ;;
-        esac
-        [ "$(basename "$wt")" = "$1" ] && { printf '%s\n' "$wt"; return; }
-    done
+    exact=$(worktree_paths | WT_TARGET="$1" awk '$0 == ENVIRON["WT_TARGET"]')
+    if [ -n "$exact" ]; then
+        printf '%s\n' "$exact"
+        return
+    fi
+    worktree_paths | WT_TARGET="$1" awk '{ n = split($0, p, "/"); if (p[n] == ENVIRON["WT_TARGET"]) print }'
 }
 
 RESOLVED=$(resolve "$TARGET")
 if [ -z "$RESOLVED" ]; then
-    # Try again against an absolutised form before giving up.
+    # Try again against an absolutised form before giving up, logical then physical.
     ABS=$(cd "$TARGET" 2>/dev/null && pwd)
     [ -n "$ABS" ] && RESOLVED=$(resolve "$ABS")
+    if [ -z "$RESOLVED" ]; then
+        ABS=$(cd "$TARGET" 2>/dev/null && pwd -P)
+        [ -n "$ABS" ] && RESOLVED=$(resolve "$ABS")
+    fi
+fi
+if [ "$(printf '%s\n' "$RESOLVED" | grep -c .)" -gt 1 ]; then
+    printf 'ambiguous: %s matches more than one worktree. Pass the full path:\n' "$TARGET" >&2
+    printf '%s\n' "$RESOLVED" | sed 's|^|  |' >&2
+    exit 2
 fi
 if [ -z "$RESOLVED" ]; then
     printf 'not a registered worktree: %s\n\nknown worktrees:\n' "$TARGET" >&2
@@ -67,15 +82,20 @@ if [ -z "$RESOLVED" ]; then
 fi
 
 MAIN=$(git worktree list --porcelain | awk 'NR==1 && /^worktree /{print substr($0,10)}')
-if [ "$RESOLVED" = "$MAIN" ]; then
+# Physical paths for the comparisons below, so a symlink in either path cannot make two
+# names for one directory look different.
+RESOLVED_P=$(cd "$RESOLVED" 2>/dev/null && pwd -P) || RESOLVED_P="$RESOLVED"
+MAIN_P=$(cd "$MAIN" 2>/dev/null && pwd -P) || MAIN_P="$MAIN"
+if [ "$RESOLVED" = "$MAIN" ] || [ "$RESOLVED_P" = "$MAIN_P" ]; then
     printf 'refusing to remove the main checkout: %s\n' "$RESOLVED" >&2
     exit 1
 fi
 
 # Removing the directory you are standing in leaves the shell in a deleted cwd, which
-# then breaks every relative path in the session.
-case "$PWD/" in
-    "$RESOLVED"/*) printf 'refusing to remove the worktree you are currently in.\n  cd elsewhere first: cd %s\n' "$MAIN" >&2; exit 1 ;;
+# then breaks every relative path in the session. Compared physically: `$PWD` keeps the
+# symlinked spelling of a path, which would slip past a match on the worktree's real path.
+case "$(pwd -P)/" in
+    "$RESOLVED_P"/*) printf 'refusing to remove the worktree you are currently in.\n  cd elsewhere first: cd %s\n' "$MAIN" >&2; exit 1 ;;
 esac
 
 # Collect DerivedData keyed to a project inside this worktree, before it disappears:
@@ -88,7 +108,7 @@ for d in "$DERIVED"/*; do
     wp=$(plutil -extract WorkspacePath raw "$d/info.plist" 2>/dev/null) || continue
     [ -n "$wp" ] || continue
     case "$wp" in
-        "$RESOLVED"/*)
+        "$RESOLVED"/*|"$RESOLVED_P"/*)
             mb=$(du -sm "$d" 2>/dev/null | cut -f1)
             total_mb=$((total_mb + ${mb:-0}))
             matches="${matches}${d}
@@ -142,7 +162,9 @@ printf '%s' "$matches" | while IFS= read -r d; do
     [ -n "$d" ] && [ -d "$d" ] && rm -rf "$d"
 done
 
-git worktree prune
+# No `git worktree prune` here: `git worktree remove` already deleted this worktree's own
+# metadata, and a repo-wide prune would also drop the records of other worktrees whose
+# directories are only temporarily missing, such as ones on an unplugged drive.
 
 # Count the checkout as well as the DerivedData. Attributing the whole saving to
 # DerivedData understates it, and understates it most for the common case where a

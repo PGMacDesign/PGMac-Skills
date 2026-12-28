@@ -15,6 +15,8 @@ unreachable garbage. Everything else is opt-in, and each needs an explicit decis
   live configuration on the strength of an install scan nobody is watching.
 - **`inrepo-builds`** costs a full rebuild in any checkout it touches. Reasonable for someone
   with many idle checkouts, unwelcome for someone who rotates between two or three actively.
+  If their checkouts live outside the default roots, uncomment the `EnvironmentVariables`
+  block in the template and set `XCODE_CACHE_PRUNE_ROOTS` (colon-separated absolute paths).
 - **`sims`** runs `xcrun simctl delete unavailable`. Safe (those simulators cannot boot), but
   it is a different tool acting on a different subsystem, and some people prefer to keep
   simulator management manual.

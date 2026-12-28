@@ -88,6 +88,14 @@ version roots, and simulators whose runtime is uninstalled, prints what it will 
 and why, and totals what is reclaimable.
 Pass `--json` if you need to reason over the output programmatically.
 
+The in-repo scan looks under the usual checkout folders in the home directory (`~/Developer`,
+`~/Projects`, `~/src`, `~/code` and similar). If the user keeps checkouts somewhere else, add
+those roots with `XCODE_CACHE_PRUNE_ROOTS`, colon-separated, `~` expanded, absolute paths only:
+
+```bash
+XCODE_CACHE_PRUNE_ROOTS="~/Work/clients:/Volumes/Fast/repos" python3 <skill>/scripts/audit.py
+```
+
 Present the findings grouped the way the script does, and give the user the totals. Lead with
 whichever category actually holds the bytes on their machine rather than assuming it is
 DerivedData: on a machine that recently upgraded Android Studio, the IDE roots may dominate.
@@ -103,8 +111,8 @@ informed:
 |---|---|---|
 | `derived-orphans` | DerivedData whose project path is gone | none, it is unreachable garbage |
 | `inrepo-builds` | duplicate `<checkout>/build` trees | next build in that checkout is a full rebuild |
-| `ide-versions` | **cache** roots for IDE versions proven upgraded away from | a re-index on next launch |
-| `ide-settings` | additionally, stale roots under Application Support | loses keymaps, code styles, plugin state if the version is not really retired |
+| `ide-versions` | **cache** roots for IDE versions proven upgraded away from, keeping any `LocalHistory` inside | a re-index on next launch |
+| `ide-settings` | stale roots under Application Support only (pair it with `ide-versions` for both) | loses keymaps, code styles, plugin state if the version is not really retired |
 | `sims` | simulators whose runtime is uninstalled | they could never boot again anyway |
 
 Then apply exactly what they chose:
@@ -119,7 +127,9 @@ python3 <skill>/scripts/audit.py --apply derived-orphans ide-versions
 here a rebuild cannot recreate, and the `stale` verdict behind them depends on having found
 every installed copy of that IDE. When a settings-holding root is skipped for that reason,
 `--apply` prints a `kept` line naming it, so the choice is visible rather than silent. Report
-the reclaimed total and the free space after.
+the reclaimed total and the free space after. Only deletions that verifiably completed count
+toward that total; anything that could not be fully removed prints a `FAILED` line and the
+script exits 1, so tell the user which paths need a look.
 
 The report may also list IDE roots marked `?`. Those are versions whose product was not found
 in `/Applications`, `~/Applications`, or the JetBrains Toolbox root (`~/Library/Application
@@ -129,10 +139,16 @@ deleted by `--apply`. Surface them to the user and let them decide, since the do
 guessing wrong is deleting a live IDE's settings.
 
 The report may also list DerivedData marked `offline`, meaning its project sits on a volume
-that is not mounted right now. Path existence alone cannot separate that from a deleted
-project, so those are reported and never swept. Tell the user to plug the volume in and re-run
-if they want a verdict; the entry reclassifies itself as live or orphan once the path is
-reachable.
+that is not mounted right now, or its project path exists but cannot be read (permissions or
+macOS privacy controls); the line gives the reason. Neither can be told apart from a deleted
+project safely, so those are reported and never swept. Tell the user to plug the volume in, or
+grant access, and re-run if they want a verdict.
+
+DerivedData marked `?` has no readable `WorkspacePath`, so nothing ties it to a project. It is
+reported and never deleted; the user can remove it by hand if they recognize it.
+
+In-repo `build/` trees that hold anything besides what `xcodebuild -derivedDataPath build`
+writes are listed as `skip` with the first unexpected name, and never swept.
 
 ### 3. Offer prevention, which matters more than the sweep
 
@@ -141,7 +157,7 @@ worktree sessions can fill a disk between sweeps.
 
 `scripts/git-wtrm` is a `git worktree remove` wrapper: it records the DerivedData keyed into
 a worktree **before** the checkout disappears (afterwards it can no longer be attributed),
-removes the worktree, deletes that DerivedData, then prunes. Install it anywhere on `PATH`
+removes the worktree, then deletes that DerivedData. Install it anywhere on `PATH`
 named `git-wtrm` and it becomes `git wtrm <worktree>`:
 
 ```bash
@@ -153,8 +169,10 @@ Confirm `~/.local/bin` is on the user's `PATH` before telling them `git wtrm` wo
 not, `git` will report the subcommand as unknown and the install will look like it failed.
 
 Its guards are worth explaining when you offer it, because they are the reason it is safe to
-adopt: it refuses to remove the worktree you are standing in, refuses the main checkout, and
-if `git worktree remove` fails for any reason (dirty tree, locked worktree) it leaves the
+adopt: it refuses to remove the worktree you are standing in (even through a symlink),
+refuses the main checkout, refuses a bare name that matches more than one worktree (pass the
+full path instead), never runs a repo-wide `git worktree prune` (which would drop records for
+worktrees on an unplugged drive), and if `git worktree remove` fails for any reason (dirty tree, locked worktree) it leaves the
 DerivedData alone rather than orphaning it for a worktree that still exists.
 
 Suggest this to anyone using worktrees at all, and especially to anyone running parallel
@@ -205,12 +223,20 @@ does not deserve to be trusted with `rm -rf`:
 - **`iOS DeviceSupport`**: re-downloaded only when that exact device and OS build
   reconnects, which is painful to discover mid-debugging.
 - **Live DerivedData**: any entry whose project path still exists.
-- **DerivedData for a project on an unmounted volume**: an unplugged drive and a deleted
-  project look identical to `Path.exists()`, and a scheduled sweep runs without asking,
-  so these are reported as `offline` and left alone.
+- **DerivedData for a project on an unmounted volume, or whose path cannot be read**: an
+  unplugged drive, a permission error and a deleted project can all look like "not there",
+  and a scheduled sweep runs without asking, so these are reported as `offline` and left
+  alone. Only a definite "no such file" on a mounted volume counts as gone.
+- **DerivedData that names no project**: an entry with a missing or unreadable `info.plist`
+  cannot be tied to anything, and age alone is not proof (an idle project's cache is old
+  too), so it is reported as `?` and left alone.
+- **In-repo `build/` trees holding anything else**: `Build/Products` inside proves Xcode wrote
+  there, not that everything there is Xcode's.
 - **Stale IDE roots that hold settings**: reported and excluded from `all`. Removing one takes
   the explicit `ide-settings` category, because "stale" rests on finding every installed copy
   of that IDE and settings are the one thing here a rebuild cannot recreate.
+- **JetBrains `LocalHistory`**: per-file edit history inside a cache root. When a stale cache
+  root is removed, `LocalHistory` is kept, since nothing can regenerate it.
 - **Content-addressed stores**: SwiftPM, Gradle, Yarn, pnpm, uv, Playwright. These are keyed
   by dependency, not by path, so they are reused across every checkout rather than
   duplicated. They are often large and look tempting; they are not leaking.
@@ -234,7 +260,8 @@ Both live in `scripts/`. Neither installs anything, and neither uses the network
 - **`audit.py`** (Python 3 standard library): read-only by default. It reads DerivedData
   `info.plist` files, app bundle versions and `xcrun simctl list` output, and sizes trees with
   `du`. It deletes only the categories named after `--apply`, and `xcrun simctl delete
-  unavailable` runs only for the `sims` category.
+  unavailable` runs only for the `sims` category. Reads `XCODE_CACHE_PRUNE_ROOTS` for extra
+  search roots. Exits 1 if any deletion failed.
 - **`git-wtrm`** (POSIX `sh`): removes one worktree and its DerivedData, after printing what it
   will free and asking `[y/N]` (skipped only with `--yes`). It stays in this folder unless the
   user agrees to copy it onto their `PATH` in step 3.

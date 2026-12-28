@@ -34,6 +34,16 @@
         <string>derived-orphans</string>
     </array>
 
+    <!-- Optional: extra checkout roots for the in-repo scan (only used if `inrepo-builds` is
+         added above). Colon-separated absolute paths; launchd does not expand ~ here, but
+         audit.py does. Uncomment and edit:
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>XCODE_CACHE_PRUNE_ROOTS</key>
+        <string>REPLACE_HOME/Work/clients:/Volumes/Fast/repos</string>
+    </dict>
+    -->
+
     <!-- Weekly, Sunday morning. If the machine is asleep, launchd runs it on next wake.
          Stagger the minute if other maintenance agents already run at this hour. -->
     <key>StartCalendarInterval</key>

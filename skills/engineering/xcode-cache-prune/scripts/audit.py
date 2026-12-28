@@ -18,6 +18,9 @@ Read-only unless --apply is passed. Deliberately never touches:
                             SHARED across every project and actively used.
   * offline-volume caches   a project on an unmounted volume is indistinguishable from a
                             deleted one by path alone, so those are reported, not swept.
+  * unattributable caches   DerivedData with no readable WorkspacePath, and projects whose
+                            path cannot be stat'ed, are reported, never swept.
+  * JetBrains LocalHistory  kept inside a stale cache root that is otherwise removed.
   * Xcode/Archives          holds dSYMs for shipped builds; losing them means losing
                             symbolication for releases already in the wild.
   * iOS DeviceSupport       re-downloaded only when that exact device+OS reconnects.
@@ -31,6 +34,10 @@ Usage:
   audit.py --apply CATEGORY...   delete; categories: derived-orphans ide-versions
                                  inrepo-builds sims  (or: all)
                                  ide-settings is opt-in only, never part of `all`
+
+Environment:
+  XCODE_CACHE_PRUNE_ROOTS        extra checkout roots for the in-repo build scan,
+                                 colon-separated, `~` expanded, absolute paths only
 """
 from __future__ import annotations
 
@@ -55,10 +62,44 @@ MIN_AGE_DAYS = 3
 # because a case-sensitive volume (not the macOS default) treats ~/code and ~/Code as
 # different directories. find_inrepo_builds dedupes by inode, so on a normal case-insensitive
 # volume the variants collapse to one scan and cost nothing.
-SEARCH_ROOTS = [HOME / name for name in (
+DEFAULT_ROOT_NAMES = (
     "Development", "Developer", "Projects", "projects",
     "src", "code", "Code", "work", "Work", "repos",
-)]
+)
+
+
+def search_roots():
+    """Default roots plus any listed in XCODE_CACHE_PRUNE_ROOTS.
+
+    Checkout layouts are personal, so a fixed list always misses someone's. Relative entries
+    are dropped rather than resolved: under launchd the working directory is `/`, so a
+    relative root would silently scan somewhere other than what was meant.
+    """
+    roots = [HOME / name for name in DEFAULT_ROOT_NAMES]
+    for raw in os.environ.get("XCODE_CACHE_PRUNE_ROOTS", "").split(":"):
+        raw = raw.strip()
+        if not raw:
+            continue
+        p = Path(os.path.expanduser(raw))
+        if p.is_absolute():
+            roots.append(p)
+        else:
+            print(f"ignoring relative XCODE_CACHE_PRUNE_ROOTS entry: {raw}", file=sys.stderr)
+    return roots
+
+
+SEARCH_ROOTS = search_roots()
+
+# What `xcodebuild -derivedDataPath build` writes at the top of that directory. A `build/`
+# holding anything else was not made by that command alone, so it is reported, never swept.
+DERIVED_DATA_CHILDREN = {
+    "Build", "Index", "Index.noindex", "Logs", "ModuleCache.noindex", "SourcePackages",
+    "SDKStatCaches.noindex", "CompilationCache.noindex", "SymbolCache.noindex",
+    "info.plist", ".DS_Store",
+}
+# Kept when a stale IDE cache root is removed. JetBrains stores per-file edit history here,
+# which nothing can regenerate.
+PRESERVED_IDE_CHILDREN = ("LocalHistory",)
 
 # `.app` scan locations, each with the glob depths its layout actually uses. Bounded patterns
 # rather than `**` so the walk never descends into a bundle's own contents.
@@ -145,9 +186,53 @@ def volume_offline(path) -> bool:
     if len(parts) < 3 or parts[1] != "Volumes":
         return False
     vol = Path(*parts[:3])
-    if not vol.exists():
+    try:
+        os.lstat(vol)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        # Unreadable counts as offline: that bucket is never deleted.
         return True
     return not (vol.is_symlink() or os.path.ismount(vol))
+
+
+def project_state(workspace: str) -> str:
+    """'live', 'gone', 'offline' or 'unreadable' for a DerivedData entry's project path.
+
+    `Path.exists()` is not used because it disagrees with itself across Python versions on a
+    permission or privacy error: 3.12 and older raise, 3.13 and newer return False. False
+    makes a live project look deleted and its cache gets swept, so only a definite
+    not-found counts as gone, and every other error lands in a bucket that is never deleted.
+    """
+    try:
+        os.stat(workspace)
+        return "live"
+    except (FileNotFoundError, NotADirectoryError):
+        return "offline" if volume_offline(workspace) else "gone"
+    except (OSError, ValueError):
+        return "unreadable"
+
+
+def remove(path, keep=()) -> bool:
+    """Delete `path`, or with `keep` every child except those names. True only if every
+    targeted entry is actually gone, so callers never count a failed delete as reclaimed."""
+    path = Path(path)
+    if keep:
+        try:
+            targets = [c for c in path.iterdir() if c.name not in keep]
+        except OSError:
+            return False
+    else:
+        targets = [path]
+    for t in targets:
+        if t.is_dir() and not t.is_symlink():
+            shutil.rmtree(t, ignore_errors=True)
+        else:
+            try:
+                t.unlink()
+            except OSError:
+                pass
+    return not any(os.path.lexists(t) for t in targets)
 
 
 def xcodebuild_running() -> bool:
@@ -158,53 +243,60 @@ def xcodebuild_running() -> bool:
 
 
 def find_derived_orphans(size_live: bool = True):
-    """Split DerivedData into live, orphaned, and offline.
+    """Split DerivedData into live, orphaned, offline, and unknown.
 
     `offline` is a third bucket rather than a flavour of orphan because the two need opposite
     handling: an orphan's project path is gone for good, while an offline one belongs to a
     project that still exists on an unmounted volume. It is reported and never deleted, the
     same treatment the `unknown` IDE bucket gets, since re-running once the volume is back
-    reclassifies it correctly at no cost.
+    reclassifies it correctly at no cost. A project path that exists but cannot be stat'ed
+    (permissions, privacy controls) goes there too, with its own reason.
+
+    `unknown` holds entries with no readable WorkspacePath. Nothing ties them to a project,
+    and age is not evidence of death (an idle project's cache is old too), so they are
+    reported for a human and never deleted.
 
     `size_live=False` skips `du` on entries that are staying put. Their size is only ever
     printed in the report, and sizing a couple of multi-GB trees dominates the runtime of an
     --apply run that is about to delete something else entirely.
     """
-    live, orphan, offline = [], [], []
+    live, orphan, offline, unknown = [], [], [], []
     if not DERIVED.is_dir():
-        return live, orphan, offline
+        return live, orphan, offline, unknown
     for d in sorted(DERIVED.iterdir()):
         if not d.is_dir() or d.name.endswith(".noindex"):
             continue
         workspace = None
         info = d / "info.plist"
-        if info.is_file():
-            try:
-                with open(info, "rb") as fh:
-                    workspace = plistlib.load(fh).get("WorkspacePath")
-            except Exception:
-                pass
-        if workspace and Path(workspace).exists():
-            live.append({"path": str(d), "workspace": workspace, "mb": mb(d) if size_live else None})
-        elif workspace and volume_offline(workspace):
-            offline.append({"path": str(d), "workspace": workspace,
+        try:
+            with open(info, "rb") as fh:
+                workspace = plistlib.load(fh).get("WorkspacePath")
+        except Exception:
+            workspace = None
+        if not isinstance(workspace, str) or not os.path.isabs(workspace):
+            unknown.append({"path": str(d), "workspace": None,
                             "mb": mb(d) if size_live else None,
-                            "reason": "project volume is not mounted"})
-        elif workspace:
+                            "reason": "no readable WorkspacePath in info.plist"})
+            continue
+        state = project_state(workspace)
+        if state == "live":
+            live.append({"path": str(d), "workspace": workspace, "mb": mb(d) if size_live else None})
+        elif state == "gone":
             orphan.append({"path": str(d), "workspace": workspace, "mb": mb(d),
                            "reason": "project path no longer exists"})
         else:
-            # No info.plist means we cannot attribute it. Fall back to age so a
-            # freshly-created entry is never mistaken for garbage.
-            if not recently_touched(d, MIN_AGE_DAYS):
-                orphan.append({"path": str(d), "workspace": None, "mb": mb(d),
-                               "reason": f"no info.plist and untouched >{MIN_AGE_DAYS}d"})
-    return live, orphan, offline
+            offline.append({"path": str(d), "workspace": workspace,
+                            "mb": mb(d) if size_live else None,
+                            "reason": ("project path not readable" if state == "unreadable"
+                                       else "project volume is not mounted")})
+    return live, orphan, offline, unknown
 
 
 def find_inrepo_builds():
     """`xcodebuild -derivedDataPath build` writes a full second copy inside the checkout.
-    Signature: <checkout>/build/Build/Products."""
+    Signature: <checkout>/build/Build/Products, and nothing at the top of `build/` beyond
+    DERIVED_DATA_CHILDREN. A `build/` that also holds other files is skipped, because
+    `Build/Products` alone does not prove the whole directory is regenerable output."""
     found, skipped = [], []
     busy = xcodebuild_running()
     seen = set()
@@ -222,16 +314,34 @@ def find_inrepo_builds():
         if (st.st_dev, st.st_ino) in scanned:
             continue
         scanned.add((st.st_dev, st.st_ino))
+        # NUL-separated: a newline in a directory name would otherwise split one path into
+        # two, and the leading fragment's grandparent can be a directory far above any build
+        # tree.
         out = subprocess.run(
             ["find", str(root), "-maxdepth", "9", "-type", "d",
-             "-path", "*/build/Build/Products", "-prune"],
-            capture_output=True, text=True)
-        for line in out.stdout.splitlines():
+             "-path", "*/build/Build/Products", "-prune", "-print0"],
+            capture_output=True)
+        for raw in out.stdout.split(b"\0"):
+            if not raw:
+                continue
+            line = os.fsdecode(raw)
+            if not line.endswith("/build/Build/Products"):
+                continue
             tree = Path(line).parent.parent
+            if tree.name != "build" or tree.is_symlink() or root not in tree.parents:
+                continue
             if str(tree) in seen:
                 continue
             seen.add(str(tree))
-            if busy:
+            try:
+                foreign = sorted(c.name for c in tree.iterdir()
+                                 if c.name not in DERIVED_DATA_CHILDREN)
+            except OSError:
+                foreign = ["(unreadable)"]
+            if foreign:
+                skipped.append({"path": str(tree),
+                                "reason": f"holds non-Xcode files, e.g. {foreign[0]}"})
+            elif busy:
                 skipped.append({"path": str(tree), "reason": "xcodebuild is running"})
             elif recently_touched(tree, MIN_AGE_DAYS):
                 skipped.append({"path": str(tree), "reason": f"modified within {MIN_AGE_DAYS}d"})
@@ -263,7 +373,11 @@ def same_series(installed: str, series: str) -> bool:
 
 
 def installed_ide_versions() -> dict:
-    """Marketing versions of installed IDEs, from every location in APP_SCAN_ROOTS.
+    """Every marketing version of each installed IDE, from every location in APP_SCAN_ROOTS.
+
+    All versions are kept, not just the highest: someone with two copies of one IDE
+    installed side by side uses both, and keeping only the newest would make the older
+    copy's cache roots look like an upgrade left them behind.
 
     Scan breadth is a safety property, not a nicety. A missed install makes that IDE's cache
     roots look unreferenced, and those roots include settings, so the cost of scanning too
@@ -288,16 +402,10 @@ def installed_ide_versions() -> dict:
                     with open(info, "rb") as fh:
                         v = plistlib.load(fh).get("CFBundleShortVersionString")
                     if v:
-                        # Keep the highest version seen for a given app name, so a stale
-                        # copy in one location cannot mask a newer install in another.
-                        # Ordered by version_key, not string order: textual max picks
-                        # "2024.9" over "2024.10" and would then mark the live root stale.
-                        prev = versions.get(app.stem)
-                        if prev is None or version_key(str(v)) > version_key(prev):
-                            versions[app.stem] = str(v)
+                        versions.setdefault(app.stem, set()).add(str(v))
                 except Exception:
                     pass
-    return versions
+    return {name: sorted(vs, key=version_key) for name, vs in versions.items()}
 
 
 def find_ide_version_caches():
@@ -336,10 +444,13 @@ def find_ide_version_caches():
             product, version = m.groups()
             series = ".".join(version.split(".")[:2])
             key = product.lower().replace("ce", "")
-            same_product = sorted({iv for name, iv in installed.items()
-                                   if key and key in name.lower().replace(" ", "")})
-            rec = {"path": str(d), "product": product, "version": version, "mb": mb(d),
-                   "holds_settings": "Application Support" in str(d)}
+            same_product = sorted({iv for name, ivs in installed.items()
+                                   if key and key in name.lower().replace(" ", "")
+                                   for iv in ivs}, key=version_key)
+            keep = [c for c in PRESERVED_IDE_CHILDREN if (d / c).is_dir()]
+            size = mb(d) - sum(mb(d / c) for c in keep)
+            rec = {"path": str(d), "product": product, "version": version, "mb": size,
+                   "holds_settings": "Application Support" in str(d), "keep": keep}
             if any(same_series(iv, series) for iv in same_product):
                 live.append(rec)
             elif same_product:
@@ -390,8 +501,9 @@ def gather(only=None):
         return only is None or any(c in only for c in cats)
 
     full = only is None
-    live_dd, orphan_dd, offline_dd = (find_derived_orphans(size_live=full)
-                                      if want("derived-orphans") else ([], [], []))
+    live_dd, orphan_dd, offline_dd, unknown_dd = (find_derived_orphans(size_live=full)
+                                                  if want("derived-orphans")
+                                                  else ([], [], [], []))
     inrepo, inrepo_skipped = find_inrepo_builds() if want("inrepo-builds") else ([], [])
     live_ide, stale_ide, unknown_ide, installed = (
         find_ide_version_caches() if want("ide-versions", "ide-settings") else ([], [], [], {}))
@@ -400,6 +512,7 @@ def gather(only=None):
         "derived_live": live_dd,
         "derived_orphans": orphan_dd,
         "derived_offline": offline_dd,
+        "derived_unknown": unknown_dd,
         "inrepo_builds": inrepo,
         "inrepo_skipped": inrepo_skipped,
         "ide_live": live_ide,
@@ -442,7 +555,11 @@ def report(data):
         size = f"{r['mb']:>6} MB" if r.get("mb") is not None else "     ? MB"
         print(f"    offline {size}  {Path(r['path']).name}")
         print(f"             <- {short(r['workspace'])}")
-        print("             volume not mounted, so the project may still exist; NOT deleted")
+        print(f"             {r['reason']}, so the project may still exist; NOT deleted")
+    for r in data.get("derived_unknown", []):
+        size = f"{r['mb']:>6} MB" if r.get("mb") is not None else "     ? MB"
+        print(f"    ?      {size}  {Path(r['path']).name}")
+        print(f"             {r['reason']}; NOT deleted, decide by hand")
     for r in data["derived_live"]:
         print(f"    live   {r['mb']:>6} MB  {Path(r['path']).name}")
 
@@ -460,6 +577,8 @@ def report(data):
         flag = " [holds settings]" if r.get("holds_settings") else ""
         print(f"    STALE  {r['mb']:>6} MB  {r['product']} {r['version']}{flag}  ({short(Path(r['path']).parent)})")
         print(f"             {r.get('evidence', '')}")
+        if r.get("keep"):
+            print(f"             keeps {', '.join(r['keep'])} (edit history, not regenerable)")
         if r.get("holds_settings"):
             print("             holds settings; needs the 'ide-settings' category, not 'all'")
     for r in data.get("ide_unknown", []):
@@ -469,7 +588,7 @@ def report(data):
     for r in data["ide_live"]:
         print(f"    live   {r['mb']:>6} MB  {r['product']} {r['version']}")
     if data["installed_ides"]:
-        ides = ", ".join(f"{k} {v}" for k, v in sorted(data["installed_ides"].items())
+        ides = ", ".join(f"{k} {'/'.join(v)}" for k, v in sorted(data["installed_ides"].items())
                          if any(x in k for x in ("Studio", "Charm", "IDEA", "Xcode")))
         print(f"    installed: {ides or '(none detected)'}")
 
@@ -510,17 +629,27 @@ def report(data):
 
 
 def apply(data, categories):
+    """Delete the chosen categories. Returns (freed_mb, failures); only entries that are
+    verifiably gone count toward freed_mb."""
     freed = 0
+    failures = 0
+
+    def drop(r, label, keep=()):
+        nonlocal freed, failures
+        if remove(r["path"], keep=keep):
+            freed += r["mb"]
+            note = f"  (kept {', '.join(keep)})" if keep else ""
+            print(f"removed {r['mb']:>6} MB  {label}{note}")
+        else:
+            failures += 1
+            print(f"FAILED           {label}  (could not delete everything; check permissions)")
+
     if "derived-orphans" in categories:
         for r in data["derived_orphans"]:
-            shutil.rmtree(r["path"], ignore_errors=True)
-            freed += r["mb"]
-            print(f"removed {r['mb']:>6} MB  {Path(r['path']).name}")
+            drop(r, Path(r["path"]).name)
     if "inrepo-builds" in categories:
         for r in data["inrepo_builds"]:
-            shutil.rmtree(r["path"], ignore_errors=True)
-            freed += r["mb"]
-            print(f"removed {r['mb']:>6} MB  {short(r['path'])}")
+            drop(r, short(r["path"]))
     if "ide-versions" in categories or "ide-settings" in categories:
         # Only the `stale` bucket, never `unknown`: an undetected product may simply be
         # installed somewhere this script does not scan.
@@ -529,26 +658,35 @@ def apply(data, categories):
             # only non-regenerable thing this tool can delete, while "stale" itself rests on
             # an install scan that a location APP_SCAN_ROOTS misses can defeat. Widening that
             # scan closes known gaps one at a time; requiring the category closes the class,
-            # so these need naming explicitly and never ride along with `all`.
-            if r.get("holds_settings") and "ide-settings" not in categories:
-                print(f"kept    {r['mb']:>6} MB  {r['product']} {r['version']}"
-                      "  (holds settings; pass ide-settings to remove)")
+            # so these need naming explicitly and never ride along with `all`. The two
+            # categories gate their own roots independently, so naming one never deletes
+            # what only the other covers.
+            if r.get("holds_settings"):
+                if "ide-settings" not in categories:
+                    print(f"kept    {r['mb']:>6} MB  {r['product']} {r['version']}"
+                          "  (holds settings; pass ide-settings to remove)")
+                    continue
+            elif "ide-versions" not in categories:
                 continue
-            shutil.rmtree(r["path"], ignore_errors=True)
-            freed += r["mb"]
-            print(f"removed {r['mb']:>6} MB  {r['product']} {r['version']}")
+            drop(r, f"{r['product']} {r['version']}", keep=tuple(r.get("keep") or ()))
     if "sims" in categories:
         try:
             r = subprocess.run(["xcrun", "simctl", "delete", "unavailable"],
                                capture_output=True, text=True, timeout=300)
-            print("removed simulators with uninstalled runtimes" if r.returncode == 0
-                  else f"simctl delete failed: {r.stderr.strip()[:120]}")
+            if r.returncode == 0:
+                print("removed simulators with uninstalled runtimes")
+            else:
+                failures += 1
+                print(f"simctl delete failed: {r.stderr.strip()[:120]}")
         except (subprocess.TimeoutExpired, OSError) as exc:
+            failures += 1
             print(f"simctl delete did not complete: {exc}")
     avail = subprocess.run(["df", "-m", "/"], capture_output=True, text=True).stdout.splitlines()
     free_mb = avail[1].split()[3] if len(avail) > 1 else "?"
     print(f"\nreclaimed {freed} MB. free now: {free_mb} MB")
-    return freed
+    if failures:
+        print(f"{failures} deletion(s) failed; see FAILED lines above", file=sys.stderr)
+    return freed, failures
 
 
 CATEGORIES = ["derived-orphans", "inrepo-builds", "ide-versions", "sims"]
@@ -584,8 +722,8 @@ def main():
             cats = CATEGORIES + [c for c in OPT_IN_CATEGORIES if c in args.apply]
         else:
             cats = args.apply
-        apply(gather(set(cats)), cats)
-        return 0
+        _, failures = apply(gather(set(cats)), cats)
+        return 1 if failures else 0
 
     data = gather()
     if args.json:
