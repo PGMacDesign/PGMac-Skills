@@ -109,11 +109,11 @@ informed:
 
 | Category | What it deletes | Cost of deleting |
 |---|---|---|
-| `derived-orphans` | DerivedData whose project path is gone | none, it is unreachable garbage |
+| `derived-orphans` | DerivedData whose project folder is gone | none, it is unreachable garbage |
 | `inrepo-builds` | duplicate `<checkout>/build` trees | next build in that checkout is a full rebuild |
 | `ide-versions` | **cache** roots for IDE versions proven upgraded away from, keeping any `LocalHistory` inside | a re-index on next launch |
 | `ide-settings` | stale roots under Application Support only (pair it with `ide-versions` for both) | loses keymaps, code styles, plugin state if the version is not really retired |
-| `sims` | simulators whose runtime is uninstalled | they could never boot again anyway |
+| `sims` (opt-in) | simulators simctl marks unavailable whose runtime is not installed, deleted one by one by UDID | none, they could never boot again |
 
 Then apply exactly what they chose:
 
@@ -121,9 +121,12 @@ Then apply exactly what they chose:
 python3 <skill>/scripts/audit.py --apply derived-orphans ide-versions
 ```
 
-`all` is accepted for the impatient, and covers the first, second, third and fifth rows.
-`ide-settings` is deliberately outside `all` and has to be named, though it composes with it
-(`--apply all ide-settings` does both). Those roots hold live IDE configuration, the only thing
+`all` is accepted for the impatient, and covers the first three rows. `ide-settings` and
+`sims` are deliberately outside `all` and have to be named, though they compose with it
+(`--apply all ide-settings sims` does everything). `sims` stays out because it acts on a
+different subsystem through `simctl`, and it never uses `simctl delete unavailable`, which
+also removes devices unavailable for other reasons; if either simctl inventory query fails,
+it deletes nothing. Those roots hold live IDE configuration, the only thing
 here a rebuild cannot recreate, and the `stale` verdict behind them depends on having found
 every installed copy of that IDE. When a settings-holding root is skipped for that reason,
 `--apply` prints a `kept` line naming it, so the choice is visible rather than silent. Report
@@ -134,21 +137,28 @@ script exits 1, so tell the user which paths need a look.
 The report may also list IDE roots marked `?`. Those are versions whose product was not found
 in `/Applications`, `~/Applications`, or the JetBrains Toolbox root (`~/Library/Application
 Support/JetBrains/Toolbox/apps`, scanned at both the depths Toolbox 1.x and 2.x use), so the
-script cannot tell "uninstalled" from "installed somewhere I did not look". They are never
-deleted by `--apply`. Surface them to the user and let them decide, since the downside of
+script cannot tell "uninstalled" from "installed somewhere I did not look". Also marked `?`:
+roots of a product installed with a version that cannot be compared (JetBrains EAP builds
+report versions like `EAP IU-253.17525.95`) when the bundle has no `product-info.json` naming
+its data folder, and any version-named root that is a symlink. They are never deleted by
+`--apply`. Surface them to the user and let them decide, since the downside of
 guessing wrong is deleting a live IDE's settings.
 
 The report may also list DerivedData marked `offline`, meaning its project sits on a volume
-that is not mounted right now, or its project path exists but cannot be read (permissions or
-macOS privacy controls); the line gives the reason. Neither can be told apart from a deleted
+that is not mounted right now, its project path exists but cannot be read (permissions or
+macOS privacy controls), or its `.xcodeproj`/`.xcworkspace` is missing while the project
+folder still exists (CocoaPods, XcodeGen, Tuist and CMake generate those files, often
+gitignored); the line gives the reason. Neither can be told apart from a deleted
 project safely, so those are reported and never swept. Tell the user to plug the volume in, or
 grant access, and re-run if they want a verdict.
 
 DerivedData marked `?` has no readable `WorkspacePath`, so nothing ties it to a project. It is
 reported and never deleted; the user can remove it by hand if they recognize it.
 
-In-repo `build/` trees that hold anything besides what `xcodebuild -derivedDataPath build`
-writes are listed as `skip` with the first unexpected name, and never swept.
+In-repo `build/` trees are listed as `skip`, with the reason, and never swept when they hold
+anything besides what `xcodebuild -derivedDataPath build` writes at the top level, when git
+tracks any file inside them, when git cannot say, or when it is unclear whether `xcodebuild`
+is running.
 
 ### 3. Offer prevention, which matters more than the sweep
 
@@ -223,15 +233,18 @@ does not deserve to be trusted with `rm -rf`:
 - **`iOS DeviceSupport`**: re-downloaded only when that exact device and OS build
   reconnects, which is painful to discover mid-debugging.
 - **Live DerivedData**: any entry whose project path still exists.
-- **DerivedData for a project on an unmounted volume, or whose path cannot be read**: an
-  unplugged drive, a permission error and a deleted project can all look like "not there",
-  and a scheduled sweep runs without asking, so these are reported as `offline` and left
-  alone. Only a definite "no such file" on a mounted volume counts as gone.
+- **DerivedData whose project might still exist**: on an unmounted volume, behind a path that
+  cannot be read, or with only the generated `.xcodeproj`/`.xcworkspace` missing from a
+  folder that is still there. An unplugged drive, a permission error, a regenerating
+  workspace and a deleted project can all look like "not there", and a scheduled sweep runs
+  without asking, so these are reported as `offline` and left alone. Only a definite "no
+  such file" for the project folder, on a mounted volume, counts as gone.
 - **DerivedData that names no project**: an entry with a missing or unreadable `info.plist`
   cannot be tied to anything, and age alone is not proof (an idle project's cache is old
   too), so it is reported as `?` and left alone.
-- **In-repo `build/` trees holding anything else**: `Build/Products` inside proves Xcode wrote
-  there, not that everything there is Xcode's.
+- **In-repo `build/` trees holding anything else, or any git-tracked file**: `Build/Products`
+  inside proves Xcode wrote there, not that everything there is Xcode's.
+- **Symlinked IDE roots**: never followed, since deleting through one deletes its target.
 - **Stale IDE roots that hold settings**: reported and excluded from `all`. Removing one takes
   the explicit `ide-settings` category, because "stale" rests on finding every installed copy
   of that IDE and settings are the one thing here a rebuild cannot recreate.
@@ -246,7 +259,7 @@ does not deserve to be trusted with `rm -rf`:
 ## Notes
 
 - In-repo build trees younger than 3 days are skipped, so a session in flight keeps its
-  incremental state. Orphaned DerivedData needs no age guard: its project path is already
+  incremental state. Orphaned DerivedData needs no age guard: its project folder is already
   gone, so nothing can be writing to it.
 - The in-repo sweep gates on the `xcodebuild` CLI, not on `Xcode.app`. Xcode writes to its own
   DerivedData under `~/Library` and never to a `-derivedDataPath build` tree, so treating an
@@ -258,12 +271,14 @@ does not deserve to be trusted with `rm -rf`:
 Both live in `scripts/`. Neither installs anything, and neither uses the network.
 
 - **`audit.py`** (Python 3 standard library): read-only by default. It reads DerivedData
-  `info.plist` files, app bundle versions and `xcrun simctl list` output, and sizes trees with
-  `du`. It deletes only the categories named after `--apply`, and `xcrun simctl delete
-  unavailable` runs only for the `sims` category. Reads `XCODE_CACHE_PRUNE_ROOTS` for extra
+  `info.plist` files, app bundle versions and `product-info.json`, `xcrun simctl list`
+  output and `git ls-files` for checkouts, and sizes trees with `du`. It deletes only the
+  categories named after `--apply`; `xcrun simctl delete <udid>` runs only for the opt-in
+  `sims` category. Reads `XCODE_CACHE_PRUNE_ROOTS` for extra
   search roots. Exits 1 if any deletion failed.
 - **`git-wtrm`** (POSIX `sh`): removes one worktree and its DerivedData, after printing what it
-  will free and asking `[y/N]` (skipped only with `--yes`). It stays in this folder unless the
+  will free and asking `[y/N]` (skipped only with `--yes`). Exits 1 and lists what is left if
+  any DerivedData could not be deleted. It stays in this folder unless the
   user agrees to copy it onto their `PATH` in step 3.
 
 `assets/com.example.xcode-cache-prune.plist` is a LaunchAgent template, installed only if the

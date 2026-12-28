@@ -17,9 +17,10 @@ unreachable garbage. Everything else is opt-in, and each needs an explicit decis
   with many idle checkouts, unwelcome for someone who rotates between two or three actively.
   If their checkouts live outside the default roots, uncomment the `EnvironmentVariables`
   block in the template and set `XCODE_CACHE_PRUNE_ROOTS` (colon-separated absolute paths).
-- **`sims`** runs `xcrun simctl delete unavailable`. Safe (those simulators cannot boot), but
-  it is a different tool acting on a different subsystem, and some people prefer to keep
-  simulator management manual.
+- **`sims`** is opt-in and never part of `all`. It deletes, by UDID, only simulators simctl
+  marks unavailable whose runtime is not installed, and nothing if either simctl query
+  fails. Safe (those simulators cannot boot), but it is a different tool acting on a
+  different subsystem, and some people prefer to keep simulator management manual.
 
 ## Write it
 

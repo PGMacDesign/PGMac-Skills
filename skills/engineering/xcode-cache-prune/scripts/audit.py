@@ -32,8 +32,8 @@ Usage:
   audit.py                       human-readable report
   audit.py --json                machine-readable (for tooling)
   audit.py --apply CATEGORY...   delete; categories: derived-orphans ide-versions
-                                 inrepo-builds sims  (or: all)
-                                 ide-settings is opt-in only, never part of `all`
+                                 inrepo-builds  (or: all)
+                                 ide-settings and sims are opt-in only, never part of `all`
 
 Environment:
   XCODE_CACHE_PRUNE_ROOTS        extra checkout roots for the in-repo build scan,
@@ -203,20 +203,39 @@ def project_state(workspace: str) -> str:
     permission or privacy error: 3.12 and older raise, 3.13 and newer return False. False
     makes a live project look deleted and its cache gets swept, so only a definite
     not-found counts as gone, and every other error lands in a bucket that is never deleted.
+
+    A missing `.xcodeproj` or `.xcworkspace` whose folder still exists is 'generated', not
+    gone: CocoaPods, XcodeGen, Tuist and CMake write those files and they are often
+    gitignored, so a clean checkout or a regeneration in progress briefly has none. A
+    deleted worktree or moved repo takes the folder with it, which is what still counts as
+    gone. Folder-style paths (Swift packages) have no such case and are judged as before.
     """
     try:
         os.stat(workspace)
         return "live"
     except (FileNotFoundError, NotADirectoryError):
-        return "offline" if volume_offline(workspace) else "gone"
+        pass
     except (OSError, ValueError):
         return "unreadable"
+    if workspace.rstrip("/").endswith((".xcodeproj", ".xcworkspace")):
+        try:
+            os.stat(os.path.dirname(workspace.rstrip("/")))
+            return "generated"
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+        except (OSError, ValueError):
+            return "unreadable"
+    return "offline" if volume_offline(workspace) else "gone"
 
 
 def remove(path, keep=()) -> bool:
     """Delete `path`, or with `keep` every child except those names. True only if every
     targeted entry is actually gone, so callers never count a failed delete as reclaimed."""
     path = Path(path)
+    # Recheck right before deleting: a root that became a symlink since the scan would make
+    # iterdir() walk, and delete inside, whatever it points at.
+    if os.path.islink(path):
+        return False
     if keep:
         try:
             targets = [c for c in path.iterdir() if c.name not in keep]
@@ -239,7 +258,41 @@ def xcodebuild_running() -> bool:
     # Gate on the CLI only. Xcode.app writes to its own DerivedData under ~/Library and
     # never to a `-derivedDataPath build` tree, so treating an open editor as an active
     # build would mean in-repo pruning never runs on a working machine.
-    return subprocess.run(["pgrep", "-qx", "xcodebuild"]).returncode == 0
+    # pgrep exits 0 for a match and 1 for none; anything else (or no pgrep at all) means the
+    # answer is unknown, which counts as busy so the in-repo sweep waits for a clear answer.
+    try:
+        return subprocess.run(["pgrep", "-qx", "xcodebuild"]).returncode != 1
+    except OSError:
+        return True
+
+
+def git_tracked_under(tree: Path):
+    """None if nothing under `tree` is tracked by git, otherwise a reason to keep it.
+
+    The top-level allowlist cannot see a tracked file deeper down (`build/Build/README.md`),
+    and deleting the tree would delete it. Any git answer other than "not a repository" or
+    an empty file list is treated as a reason to keep the tree.
+    """
+    try:
+        probe = subprocess.run(["git", "-C", str(tree), "rev-parse", "--is-inside-work-tree"],
+                               capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return "could not run git to check for tracked files"
+    if probe.returncode != 0:
+        if "not a git repository" in probe.stderr:
+            return None
+        return "git could not say whether files here are tracked"
+    if probe.stdout.strip() != "true":
+        return None
+    try:
+        files = subprocess.run(["git", "-C", str(tree), "ls-files", "-z", "--", "."],
+                               capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return "could not list tracked files"
+    if files.returncode != 0:
+        return "could not list tracked files"
+    first = next((f for f in files.stdout.split(b"\0") if f), None)
+    return f"git tracks files inside, e.g. {os.fsdecode(first)}" if first else None
 
 
 def find_derived_orphans(size_live: bool = True):
@@ -287,8 +340,11 @@ def find_derived_orphans(size_live: bool = True):
         else:
             offline.append({"path": str(d), "workspace": workspace,
                             "mb": mb(d) if size_live else None,
-                            "reason": ("project path not readable" if state == "unreadable"
-                                       else "project volume is not mounted")})
+                            "reason": {
+                                "unreadable": "project path not readable",
+                                "generated": "project folder exists, workspace file missing "
+                                             "(may be generated)",
+                            }.get(state, "project volume is not mounted")})
     return live, orphan, offline, unknown
 
 
@@ -338,9 +394,12 @@ def find_inrepo_builds():
                                  if c.name not in DERIVED_DATA_CHILDREN)
             except OSError:
                 foreign = ["(unreadable)"]
+            tracked = None if foreign else git_tracked_under(tree)
             if foreign:
                 skipped.append({"path": str(tree),
                                 "reason": f"holds non-Xcode files, e.g. {foreign[0]}"})
+            elif tracked:
+                skipped.append({"path": str(tree), "reason": tracked})
             elif busy:
                 skipped.append({"path": str(tree), "reason": "xcodebuild is running"})
             elif recently_touched(tree, MIN_AGE_DAYS):
@@ -388,8 +447,15 @@ def installed_ide_versions() -> dict:
     Detection can still be incomplete for an install location nobody anticipated, so this is
     only the first of two guards: `apply` additionally refuses to delete a settings-holding
     root without the explicit `ide-settings` category.
+
+    Also returns every `dataDirectoryName` from the bundles' `product-info.json` (the exact
+    cache and settings folder name the IDE uses, the strongest liveness evidence there is),
+    and the app names whose version could not be read as `YYYY.N` with no
+    `product-info.json` to fall back on. EAP builds report versions like
+    `EAP IU-253.17525.95`, which no version comparison can place, so their product's roots
+    are never called stale.
     """
-    versions = {}
+    versions, data_dirs, opaque = {}, set(), set()
     for root, patterns in APP_SCAN_ROOTS:
         if not root.is_dir():
             continue
@@ -398,14 +464,32 @@ def installed_ide_versions() -> dict:
                 info = app / "Contents/Info.plist"
                 if not info.is_file():
                     continue
+                data_dir = None
+                try:
+                    with open(app / "Contents/Resources/product-info.json", "rb") as fh:
+                        data_dir = json.load(fh).get("dataDirectoryName")
+                except Exception:
+                    data_dir = None
+                if isinstance(data_dir, str) and data_dir:
+                    data_dirs.add(data_dir)
+                    # The folder name carries the version series, which is what an EAP's
+                    # marketing version hides, so it also counts as an installed version.
+                    dm = re.search(r"(\d{4}\.\d+)$", data_dir)
+                    if dm:
+                        versions.setdefault(app.stem, set()).add(dm.group(1))
+                else:
+                    data_dir = None
                 try:
                     with open(info, "rb") as fh:
                         v = plistlib.load(fh).get("CFBundleShortVersionString")
-                    if v:
-                        versions.setdefault(app.stem, set()).add(str(v))
                 except Exception:
-                    pass
-    return {name: sorted(vs, key=version_key) for name, vs in versions.items()}
+                    v = None
+                if v:
+                    versions.setdefault(app.stem, set()).add(str(v))
+                if not data_dir and not re.match(r"\d{4}\.\d+", str(v or "")):
+                    opaque.add(app.stem)
+    return ({name: sorted(vs, key=version_key) for name, vs in versions.items()},
+            data_dirs, opaque)
 
 
 def find_ide_version_caches():
@@ -427,7 +511,7 @@ def find_ide_version_caches():
     root being condemned is the live one. `apply` therefore treats `holds_settings` as a
     second gate rather than relying on detection alone.
     """
-    installed = installed_ide_versions()
+    installed, data_dirs, opaque = installed_ide_versions()
     live, stale, unknown = [], [], []
     roots = [HOME / "Library/Caches/Google", HOME / "Library/Caches/JetBrains",
              HOME / "Library/Application Support/Google",
@@ -436,23 +520,35 @@ def find_ide_version_caches():
         if not root.is_dir():
             continue
         for d in sorted(root.iterdir()):
-            if not d.is_dir():
-                continue
             m = re.match(r"([A-Za-z]+?)(\d{4}\.\d+(?:\.\d+)?)$", d.name)
             if not m:
                 continue
             product, version = m.groups()
+            if d.is_symlink():
+                # Never followed: deleting through it would delete whatever it points at.
+                unknown.append({"path": str(d), "product": product, "version": version,
+                                "mb": 0, "holds_settings": "Application Support" in str(d),
+                                "keep": [], "evidence": "symlink, not followed"})
+                continue
+            if not d.is_dir():
+                continue
             series = ".".join(version.split(".")[:2])
             key = product.lower().replace("ce", "")
-            same_product = sorted({iv for name, ivs in installed.items()
-                                   if key and key in name.lower().replace(" ", "")
-                                   for iv in ivs}, key=version_key)
+            matching = [name for name in set(installed) | opaque
+                        if key and key in name.lower().replace(" ", "")]
+            same_product = sorted({iv for name in matching for iv in installed.get(name, ())
+                                   if re.match(r"\d{4}\.\d+", iv)}, key=version_key)
+            opaque_match = sorted(name for name in matching if name in opaque)
             keep = [c for c in PRESERVED_IDE_CHILDREN if (d / c).is_dir()]
             size = mb(d) - sum(mb(d / c) for c in keep)
             rec = {"path": str(d), "product": product, "version": version, "mb": size,
                    "holds_settings": "Application Support" in str(d), "keep": keep}
-            if any(same_series(iv, series) for iv in same_product):
+            if d.name in data_dirs or any(same_series(iv, series) for iv in same_product):
                 live.append(rec)
+            elif opaque_match:
+                rec["evidence"] = (f"{', '.join(opaque_match)} installed with a version that "
+                                   "cannot be compared (e.g. an EAP build)")
+                unknown.append(rec)
             elif same_product:
                 rec["evidence"] = f"{product} installed at {', '.join(same_product)}"
                 stale.append(rec)
@@ -463,28 +559,35 @@ def find_ide_version_caches():
     return live, stale, unknown, installed
 
 
-def find_unavailable_sims() -> int:
-    """Count simulators whose runtime is no longer installed; they can never boot again.
+def find_orphaned_sims():
+    """Simulators whose runtime is no longer installed; they can never boot again.
 
-    Reads `isAvailable` from simctl's JSON rather than scraping the text output. Scraping
-    for "unavailable" is a trap: the section HEADER
-    (`-- Unavailable: com.apple.CoreSimulator.SimRuntime.iOS-17-0 --`) contains the word,
-    while the device rows beneath it read `(unavailable, runtime profile not found)` and
-    contain no `--`. Matching on both tokens therefore counts runtime groups, not devices.
-
-    Returns `None`, not 0, when simctl cannot be queried. Those mean different things to
-    someone reading a disk report, and `simctl` genuinely does hang when CoreSimulator is
-    wedged, so the timeout also keeps an unattended `--apply` run from stalling forever.
+    Deliberately narrower than `simctl delete unavailable`, which also removes devices that
+    are unavailable for other reasons (a device type this Xcode dropped, a runtime on a disk
+    image that is not mounted). A device qualifies only when simctl reports it unavailable
+    AND its runtime identifier is absent from `simctl list runtimes`. Saying that needs both
+    inventories, so if either query fails this returns None and nothing is deleted. simctl
+    can hang when CoreSimulator is wedged, hence the timeouts.
     """
-    try:
-        out = subprocess.run(["xcrun", "simctl", "list", "devices", "-j"],
+    def query(kind):
+        out = subprocess.run(["xcrun", "simctl", "list", kind, "-j"],
                              capture_output=True, text=True, timeout=60)
         if out.returncode != 0:
+            raise ValueError(f"simctl list {kind} failed")
+        return json.loads(out.stdout)
+
+    try:
+        runtimes = query("runtimes").get("runtimes")
+        devices = query("devices").get("devices")
+        if not isinstance(runtimes, list) or not isinstance(devices, dict):
             return None
-        devices = json.loads(out.stdout).get("devices", {})
-    except (subprocess.TimeoutExpired, OSError, json.JSONDecodeError, ValueError):
+        installed = {r.get("identifier") for r in runtimes if isinstance(r, dict)}
+    except (subprocess.TimeoutExpired, OSError, ValueError, AttributeError):
         return None
-    return sum(1 for devs in devices.values() for d in devs if not d.get("isAvailable", True))
+    return [{"udid": d["udid"], "name": d.get("name", "?"), "runtime": runtime}
+            for runtime, devs in devices.items() if runtime not in installed
+            for d in (devs if isinstance(devs, list) else [])
+            if isinstance(d, dict) and d.get("udid") and d.get("isAvailable") is False]
 
 
 def gather(only=None):
@@ -507,7 +610,7 @@ def gather(only=None):
     inrepo, inrepo_skipped = find_inrepo_builds() if want("inrepo-builds") else ([], [])
     live_ide, stale_ide, unknown_ide, installed = (
         find_ide_version_caches() if want("ide-versions", "ide-settings") else ([], [], [], {}))
-    sims = find_unavailable_sims() if want("sims") else None
+    sims = find_orphaned_sims() if want("sims") else None
     return {
         "derived_live": live_dd,
         "derived_orphans": orphan_dd,
@@ -519,7 +622,7 @@ def gather(only=None):
         "ide_stale": stale_ide,
         "ide_unknown": unknown_ide,
         "installed_ides": installed,
-        "unavailable_sim_runtimes": sims,
+        "orphaned_sims": sims,
         "totals": {
             "derived_orphans_mb": sum(r["mb"] for r in orphan_dd),
             "inrepo_builds_mb": sum(r["mb"] for r in inrepo),
@@ -592,12 +695,12 @@ def report(data):
                          if any(x in k for x in ("Studio", "Charm", "IDEA", "Xcode")))
         print(f"    installed: {ides or '(none detected)'}")
 
-    sims = data["unavailable_sim_runtimes"]
+    sims = data["orphaned_sims"]
     if sims is None:
         print("\nSimulators: could not query simctl (timed out or failed), count unknown")
     elif sims:
-        print(f"\nSimulators whose runtime is uninstalled: {sims}"
-              " (reclaim with the 'sims' category)")
+        print(f"\nSimulators whose runtime is uninstalled: {len(sims)}"
+              " (reclaim with the opt-in 'sims' category; not part of 'all')")
 
     print("\nNOT TOUCHED, and why")
     for name in PROTECTED:
@@ -642,7 +745,8 @@ def apply(data, categories):
             print(f"removed {r['mb']:>6} MB  {label}{note}")
         else:
             failures += 1
-            print(f"FAILED           {label}  (could not delete everything; check permissions)")
+            print(f"FAILED           {label}  (not fully deleted: permissions, or it changed "
+                  "since the scan)")
 
     if "derived-orphans" in categories:
         for r in data["derived_orphans"]:
@@ -670,17 +774,22 @@ def apply(data, categories):
                 continue
             drop(r, f"{r['product']} {r['version']}", keep=tuple(r.get("keep") or ()))
     if "sims" in categories:
-        try:
-            r = subprocess.run(["xcrun", "simctl", "delete", "unavailable"],
-                               capture_output=True, text=True, timeout=300)
-            if r.returncode == 0:
-                print("removed simulators with uninstalled runtimes")
+        sims = data.get("orphaned_sims")
+        if sims is None:
+            failures += 1
+            print("FAILED           simulators: inventory query failed, nothing deleted")
+        for d in sims or []:
+            try:
+                r = subprocess.run(["xcrun", "simctl", "delete", d["udid"]],
+                                   capture_output=True, text=True, timeout=120)
+                ok = r.returncode == 0
+            except (subprocess.TimeoutExpired, OSError):
+                ok = False
+            if ok:
+                print(f"removed simulator {d['name']} ({d['udid']})")
             else:
                 failures += 1
-                print(f"simctl delete failed: {r.stderr.strip()[:120]}")
-        except (subprocess.TimeoutExpired, OSError) as exc:
-            failures += 1
-            print(f"simctl delete did not complete: {exc}")
+                print(f"FAILED           simulator {d['name']} ({d['udid']})")
     avail = subprocess.run(["df", "-m", "/"], capture_output=True, text=True).stdout.splitlines()
     free_mb = avail[1].split()[3] if len(avail) > 1 else "?"
     print(f"\nreclaimed {freed} MB. free now: {free_mb} MB")
@@ -689,12 +798,14 @@ def apply(data, categories):
     return freed, failures
 
 
-CATEGORIES = ["derived-orphans", "inrepo-builds", "ide-versions", "sims"]
+CATEGORIES = ["derived-orphans", "inrepo-builds", "ide-versions"]
 # Valid to pass, deliberately excluded from `all`. This one deletes IDE roots that hold live
 # settings, the only non-regenerable target here, on the strength of an install scan that can
 # be incomplete. `all` is what someone types when they want space back without reading the
 # report, which is exactly when they should not be risking their keymaps.
-OPT_IN_CATEGORIES = ["ide-settings"]
+# `sims` acts on a different subsystem through a different tool, so it is named on purpose
+# rather than swept up by `all`.
+OPT_IN_CATEGORIES = ["ide-settings", "sims"]
 
 
 def main():

@@ -100,11 +100,19 @@ esac
 
 # Collect DerivedData keyed to a project inside this worktree, before it disappears:
 # once the checkout is gone the WorkspacePath lookup can no longer attribute them.
+# `matches` is newline-separated, so a DerivedData name containing a newline would split into
+# fragments, and a fragment can name a different, live entry. Those are reported and skipped.
+NL='
+'
 matches=""
+skipped_nl=0
 total_mb=0
 for d in "$DERIVED"/*; do
     [ -d "$d" ] || continue
     case "$d" in *.noindex) continue ;; esac   # shared across all projects; never ours to delete
+    case "$d" in
+        *"$NL"*) skipped_nl=$((skipped_nl + 1)); continue ;;
+    esac
     wp=$(plutil -extract WorkspacePath raw "$d/info.plist" 2>/dev/null) || continue
     [ -n "$wp" ] || continue
     case "$wp" in
@@ -139,6 +147,9 @@ if [ -n "$matches" ]; then
 else
     printf 'derivedData: none outside the checkout (nothing stranded under ~/Library)\n'
 fi
+if [ "$skipped_nl" -gt 0 ]; then
+    printf 'skipped:     %s DerivedData entr(ies) with a newline in the name; check by hand\n' "$skipped_nl"
+fi
 printf 'total free:  %s MB\n' "$(( ${worktree_mb:-0} + total_mb ))"
 
 if [ "$ASSUME_YES" -eq 0 ]; then
@@ -158,9 +169,26 @@ if ! git worktree remove $FORCE "$RESOLVED"; then
     exit 1
 fi
 
-printf '%s' "$matches" | while IFS= read -r d; do
-    [ -n "$d" ] && [ -d "$d" ] && rm -rf "$d"
+# Plain for-loop over newline-split words (globbing off), not a pipe into `while`, so the
+# failure tally survives the loop. Safe because names with newlines were excluded above.
+failed=""
+remaining_mb=0
+set -f
+old_ifs=$IFS
+IFS=$NL
+for d in $matches; do
+    [ -n "$d" ] || continue
+    [ -d "$d" ] && rm -rf "$d" 2>/dev/null
+    if [ -e "$d" ] || [ -L "$d" ]; then
+        left=$(du -sm "$d" 2>/dev/null | cut -f1)
+        remaining_mb=$((remaining_mb + ${left:-0}))
+        failed="${failed}${d}${NL}"
+    fi
 done
+IFS=$old_ifs
+set +f
+dd_freed=$((total_mb - remaining_mb))
+[ "$dd_freed" -lt 0 ] && dd_freed=0
 
 # No `git worktree prune` here: `git worktree remove` already deleted this worktree's own
 # metadata, and a repo-wide prune would also drop the records of other worktrees whose
@@ -169,7 +197,12 @@ done
 # Count the checkout as well as the DerivedData. Attributing the whole saving to
 # DerivedData understates it, and understates it most for the common case where a
 # worktree's build tree lived inside the checkout and there was no DerivedData at all.
-freed=$(( ${worktree_mb:-0} + total_mb ))
+freed=$(( ${worktree_mb:-0} + dd_freed ))
 avail=$(df -m / 2>/dev/null | awk 'NR==2 {print $4}')
 printf 'removed worktree, reclaimed %s MB (%s MB checkout + %s MB DerivedData). free now: %s MB\n' \
-    "$freed" "${worktree_mb:-0}" "$total_mb" "${avail:-?}"
+    "$freed" "${worktree_mb:-0}" "$dd_freed" "${avail:-?}"
+if [ -n "$failed" ]; then
+    printf '\ncould not fully delete this DerivedData (check permissions):\n' >&2
+    printf '%s' "$failed" | sed 's|^|  |' >&2
+    exit 1
+fi
