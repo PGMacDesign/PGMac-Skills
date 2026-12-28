@@ -4,6 +4,7 @@ Newest first. Each entry names the skill and its new version.
 
 ## Unreleased
 
+- `xcode-cache-prune` 0.1.0: find Xcode and IDE build caches nothing else cleans up (DerivedData stranded by deleted worktrees, stale IDE version roots), report them, and delete only what you confirm.
 - `agent-instructions-migration` 0.1.0: when the Claude model changes, re-check one CLAUDE.md, AGENTS.md or SKILL.md against the live prompting guides and Claude Code defaults, report each finding as an HTML decision card, and edit only the cards you pick.
 - `process-runbook` 0.1.0: write a one-off runbook for a procedure someone will run by hand, as a copy-button HTML page plus matching markdown, with verified expected outputs, stop gates and a real rollback.
 - `pgmac-hook-compact-handoff` 0.1.0: before auto-compaction, has Claude write a handoff document with the full conversation in view, then loads it back in right after; falls back to plain compaction. Includes the `compact-handoff` setup skill. Handoff content rules from Matt Pocock's `handoff` skill (MIT).

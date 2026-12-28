@@ -1,0 +1,153 @@
+#!/bin/sh
+# git wtrm <worktree> [--force] [--yes]
+#
+# Removes a git worktree AND the Xcode DerivedData it leaves stranded.
+#
+# `git worktree remove` deletes the checkout, and `git worktree prune` clears git's
+# bookkeeping in .git/worktrees/, but neither touches DerivedData, because Xcode keys
+# that by project PATH and stores it under ~/Library, outside the worktree. So every
+# removed worktree silently abandons a 4-6 GB tree keyed to a path that will never
+# exist again, and a handful of them adds up to tens of GB before anyone notices.
+#
+# Companion to audit.py in the same folder, which sweeps orphans after the fact. This
+# closes the leak at the moment it would otherwise open, so a burst of parallel sessions
+# can't fill the disk between sweeps.
+set -u
+
+DERIVED="$HOME/Library/Developer/Xcode/DerivedData"
+FORCE=""
+ASSUME_YES=0
+TARGET=""
+
+usage() {
+    printf 'usage: git wtrm <worktree-path-or-name> [--force] [--yes]\n'
+    printf '  --force  pass through to `git worktree remove` (needed for locked or dirty trees)\n'
+    printf '  --yes    skip the confirmation prompt\n'
+    exit "${1:-0}"
+}
+
+for arg in "$@"; do
+    case "$arg" in
+        --force|-f) FORCE="--force" ;;
+        --yes|-y)   ASSUME_YES=1 ;;
+        -h|--help)  usage 0 ;;
+        -*)         printf 'unknown option: %s\n' "$arg" >&2; usage 2 ;;
+        *)          [ -n "$TARGET" ] && { printf 'only one worktree at a time\n' >&2; exit 2; }
+                    TARGET="$arg" ;;
+    esac
+done
+[ -n "$TARGET" ] || usage 2
+
+git rev-parse --git-dir >/dev/null 2>&1 || {
+    printf 'not inside a git repository\n' >&2; exit 1
+}
+
+# Resolve the target against the worktree list, so a bare name ("my-feature-worktree")
+# works as well as a full path. Matching on the basename is what makes the short form
+# usable, since these directories are named by generator, not by branch.
+resolve() {
+    git worktree list --porcelain | awk '/^worktree /{print substr($0,10)}' | while IFS= read -r wt; do
+        case "$wt" in
+            "$1") printf '%s\n' "$wt"; return ;;
+        esac
+        [ "$(basename "$wt")" = "$1" ] && { printf '%s\n' "$wt"; return; }
+    done
+}
+
+RESOLVED=$(resolve "$TARGET")
+if [ -z "$RESOLVED" ]; then
+    # Try again against an absolutised form before giving up.
+    ABS=$(cd "$TARGET" 2>/dev/null && pwd)
+    [ -n "$ABS" ] && RESOLVED=$(resolve "$ABS")
+fi
+if [ -z "$RESOLVED" ]; then
+    printf 'not a registered worktree: %s\n\nknown worktrees:\n' "$TARGET" >&2
+    git worktree list >&2
+    exit 1
+fi
+
+MAIN=$(git worktree list --porcelain | awk 'NR==1 && /^worktree /{print substr($0,10)}')
+if [ "$RESOLVED" = "$MAIN" ]; then
+    printf 'refusing to remove the main checkout: %s\n' "$RESOLVED" >&2
+    exit 1
+fi
+
+# Removing the directory you are standing in leaves the shell in a deleted cwd, which
+# then breaks every relative path in the session.
+case "$PWD/" in
+    "$RESOLVED"/*) printf 'refusing to remove the worktree you are currently in.\n  cd elsewhere first: cd %s\n' "$MAIN" >&2; exit 1 ;;
+esac
+
+# Collect DerivedData keyed to a project inside this worktree, before it disappears:
+# once the checkout is gone the WorkspacePath lookup can no longer attribute them.
+matches=""
+total_mb=0
+for d in "$DERIVED"/*; do
+    [ -d "$d" ] || continue
+    case "$d" in *.noindex) continue ;; esac   # shared across all projects; never ours to delete
+    wp=$(plutil -extract WorkspacePath raw "$d/info.plist" 2>/dev/null) || continue
+    [ -n "$wp" ] || continue
+    case "$wp" in
+        "$RESOLVED"/*)
+            mb=$(du -sm "$d" 2>/dev/null | cut -f1)
+            total_mb=$((total_mb + ${mb:-0}))
+            matches="${matches}${d}
+"
+            ;;
+    esac
+done
+
+# Size the whole checkout too. A worktree built via `-derivedDataPath build` keeps its
+# entire build tree INSIDE itself, so "derivedData: none found" is routinely true while
+# several GB sit in <worktree>/build. Reporting only the DerivedData total reads as
+# "nothing to reclaim here" at exactly the moment that is most wrong, so state the real
+# figure the removal will free.
+worktree_mb=$(du -sm "$RESOLVED" 2>/dev/null | cut -f1)
+inrepo_mb=0
+[ -d "$RESOLVED/build" ] && inrepo_mb=$(du -sm "$RESOLVED/build" 2>/dev/null | cut -f1)
+
+printf 'worktree:    %s\n' "$RESOLVED"
+printf 'checkout:    %s MB' "${worktree_mb:-0}"
+if [ "${inrepo_mb:-0}" -gt 0 ]; then
+    printf ' (of which %s MB is an in-repo build tree)\n' "$inrepo_mb"
+else
+    printf '\n'
+fi
+if [ -n "$matches" ]; then
+    printf 'derivedData: %s MB in %s entr(ies), outside the checkout\n' "$total_mb" "$(printf '%s' "$matches" | grep -c .)"
+    printf '%s' "$matches" | sed 's|^|  |'
+else
+    printf 'derivedData: none outside the checkout (nothing stranded under ~/Library)\n'
+fi
+printf 'total free:  %s MB\n' "$(( ${worktree_mb:-0} + total_mb ))"
+
+if [ "$ASSUME_YES" -eq 0 ]; then
+    printf 'remove worktree and its DerivedData? [y/N] '
+    read -r answer
+    case "$answer" in
+        y|Y|yes|YES) ;;
+        *) printf 'aborted\n'; exit 0 ;;
+    esac
+fi
+
+# Let git enforce its own safety rules (dirty tree, locked worktree). If it refuses,
+# stop here rather than orphaning DerivedData for a worktree that still exists.
+if ! git worktree remove $FORCE "$RESOLVED"; then
+    printf '\ngit worktree remove failed; leaving DerivedData alone.\n' >&2
+    printf 'if the tree is locked or dirty and you are sure, re-run with --force\n' >&2
+    exit 1
+fi
+
+printf '%s' "$matches" | while IFS= read -r d; do
+    [ -n "$d" ] && [ -d "$d" ] && rm -rf "$d"
+done
+
+git worktree prune
+
+# Count the checkout as well as the DerivedData. Attributing the whole saving to
+# DerivedData understates it, and understates it most for the common case where a
+# worktree's build tree lived inside the checkout and there was no DerivedData at all.
+freed=$(( ${worktree_mb:-0} + total_mb ))
+avail=$(df -m / 2>/dev/null | awk 'NR==2 {print $4}')
+printf 'removed worktree, reclaimed %s MB (%s MB checkout + %s MB DerivedData). free now: %s MB\n' \
+    "$freed" "${worktree_mb:-0}" "$total_mb" "${avail:-?}"
