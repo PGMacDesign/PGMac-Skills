@@ -283,10 +283,14 @@
      checked and left alone. Keep every heading. A bucket with no findings keeps its heading and
      lead with no cards, and the Findings row counts must equal the cards under each heading.
 
-     Safe fixes hold only pure insertions: the Proposed text contains the "In the file now" text
-     word for word, or the now block is empty (an append). Anything that removes or rewrites
-     existing text goes under Needs your call, whatever its class, so a misfiled class never
-     puts a rule one "Apply all safe fixes" click from removal.
+     Safe fixes hold only add cards. Each "In the file now" block appears word for word inside
+     its paired Proposed block, or is empty (an append). That only proves nothing is removed, not
+     that nothing is softened: an appended exception keeps the rule verbatim and still relaxes
+     it. So new text that adds an exception, carve-out or retirement goes under Needs your call
+     too, and every Safe-fixes card carries its "Now allows / now refuses" line. The checker and
+     the Apply-all button both enforce this, whatever the card's class, so a misfiled class never
+     puts a rule one "Apply all safe fixes" click from removal or softening. A card with several
+     anchors repeats the now/Proposed pair per anchor, in order, and every pair is checked.
 
      Each card carries data-class and data-action, mirrored in its two chips. The checker reads
      them, so they must be exact:
@@ -295,7 +299,8 @@
        data-action: add | sharpen | move-to-enforcement | move-to-skill | accuracy | delete | weaken
      addition means new text that changes no existing rule, and takes only the add action.
      Owner classes only ever get sharpen or move-to-enforcement, and never sit under Safe fixes;
-     an owner sharpen card carries the "Now allows / now refuses" line. Delete and weaken cards
+     an owner sharpen card carries the "Now allows / now refuses" line, as does every Safe-fixes
+     card. Delete and weaken cards
      sit only under Needs your call. Move-to-enforcement cards sit only in their own section.
 
      The TLDR is the part most readers read: two plain sentences, what breaks today and what the
@@ -305,14 +310,14 @@
      F1, F2, F3 across the whole report. Leave every radio unchecked.                          -->
 
 <h3 class="sec">Safe fixes</h3>
-<p class="seclead">Pure insertions: new text only, nothing in the file removed or reworded. The docs
-  support them, they survived the harness and contradiction checks, and they touch no rule you
-  decided on. Still opt-in.</p>
+<p class="seclead">Additions only: new text that removes, rewords and relaxes nothing already in the
+  file. The docs support them, they survived the harness and contradiction checks, and they touch
+  no rule you decided on. Still opt-in.</p>
 
-<div class="card" data-fid="F1" data-class="{{RULE_CLASS}}" data-action="{{ACTION}}">
+<div class="card" data-fid="F1" data-class="{{RULE_CLASS}}" data-action="add">
   <h2><span class="id">F1</span> {{ONE_LINE_WHAT_CHANGES}}
     <span class="chip cls">{{RULE_CLASS}}</span>
-    <span class="chip act">{{ACTION}}</span>
+    <span class="chip act">add</span>
     <span class="chip models">{{MODELS_THIS_APPLIES_TO}}</span></h2>
   <p class="loc">{{FILE}}:{{LINE_OR_RANGE}} &middot; read by {{CONSUMERS}}</p>
   <div class="tldr"><b>TLDR:</b> {{PLAIN_LANGUAGE_WHAT_BREAKS_AND_WHAT_THE_FIX_DOES}}</div>
@@ -324,13 +329,15 @@
 
   <div class="blk">
     <p class="lbl">Proposed</p>
-    <div class="code"><pre class="proposed"><code>{{CURRENT_TEXT_VERBATIM_PLUS_THE_INSERTION}}</code></pre>
+    <div class="code"><pre class="proposed"><code>{{CURRENT_TEXT_VERBATIM_THEN_NEW_TEXT_THAT_RELAXES_NOTHING}}</code></pre>
       <button class="copy">Copy</button></div>
   </div>
 
   <!-- Quote the doc and name the model it was measured on. -->
   <div class="why"><b>Why:</b> {{WHAT_CURRENT_GUIDANCE_SAYS_QUOTED}} ({{WHICH_MODEL_GUIDE}})</div>
   <div class="evidence"><b>Evidence:</b> {{EVIDENCE}}</div>
+  <!-- Required on every Safe-fixes card: what the file would now allow and refuse. -->
+  <div class="tradeoff"><b>Now allows / now refuses:</b> {{WHAT_THE_FILE_NOW_ALLOWS_AND_REFUSES}}</div>
 
   <div class="choose">
     <span class="q">Decision:</span>
@@ -502,20 +509,30 @@
 
   // The path alone does not identify a report. Finding IDs restart at F1 every run, so a later
   // audit of the same file would restore the previous run's choices onto different findings.
-  // Fingerprinting the actual card set fixes that without asking whoever fills the template to
-  // remember anything: same findings means the same key and persistence across reloads works,
-  // different findings means a different key and nothing stale comes back.
+  // The fingerprint covers what an Apply decision actually approves: each card's id, heading,
+  // target location, the exact current, proposed and harness text of every block, and the rest
+  // of the card's wording (TLDR, why, tradeoff), so a regenerated report whose wording changed
+  // starts undecided instead of inheriting Apply.
+  // Same report means the same key, so a reload mid-review keeps its choices.
   function reportFingerprint(){
     var parts = cards.map(function(c){
-      var h = c.querySelector('h2');
-      return c.getAttribute('data-fid') + ':' +
-             (h ? h.textContent.replace(/\s+/g, ' ').trim() : '');
-    }).join('|');
-    var hash = 0;
+      var h = c.querySelector('h2'), loc = c.querySelector('p.loc');
+      var blocks = Array.prototype.map.call(
+        c.querySelectorAll('pre.now code, pre.proposed code, pre.harness code'),
+        function(el){ return el.parentElement.className + '=' + el.textContent; });
+      return [c.getAttribute('data-fid'),
+              h ? h.textContent.replace(/\s+/g, ' ').trim() : '',
+              loc ? loc.textContent.replace(/\s+/g, ' ').trim() : '',
+              c.textContent.replace(/\s+/g, ' ').trim()].concat(blocks).join('\u0001');
+    }).join('\u0002');
+    // Two independent 32-bit hashes, so a collision needs both to collide at once.
+    var a = 0, b = 2166136261;
     for (var i = 0; i < parts.length; i++) {
-      hash = ((hash << 5) - hash + parts.charCodeAt(i)) | 0;
+      var ch = parts.charCodeAt(i);
+      a = ((a << 5) - a + ch) | 0;
+      b = Math.imul(b ^ ch, 16777619);
     }
-    return (hash >>> 0).toString(36);
+    return (a >>> 0).toString(36) + '.' + (b >>> 0).toString(36) + '.' + parts.length.toString(36);
   }
   var KEY = filePath() ? 'agent-instructions-migration:' + filePath() + ':' + reportFingerprint() : null;
 
@@ -638,17 +655,37 @@
   });
   document.getElementById('allsafe').addEventListener('click', function(){
     // Select Apply only for cards under the "Safe fixes" heading. The checker already refuses
-    // owner rules, deletes and rewrites there; the tests repeat it so a report that skipped the
-    // checker still cannot put a rule one click from removal.
-    var NEVER = /^(owner-preference|owner-guardrail)$|^(delete|weaken)$/;
+    // the rest there; these tests repeat it so a report that skipped the checker still cannot
+    // put a rule one click from removal or softening. Only add cards qualify, every now/Proposed
+    // pair is checked (not just the first, so a harmless insertion cannot hide a destructive
+    // replacement behind it), inserted text must not read as an exception or retirement, and
+    // the card must state what it now allows and refuses.
+    var OWNER = /^(owner-preference|owner-guardrail)$/;
+    // Identical to RELAXING in check_report_escaping.py; keep the two in step.
+    var RELAXING = new RegExp(
+      "\\b(?:except(?:ion|ions|ing)?|unless|carve[- ]?outs?|exempt\\w*|no longer|retire[sd]?|retiring|" +
+      "obsolete|deprecated?|outdated|(?:is|are|it's|that's) (?:fine|ok|okay|allowed|acceptable|optional)|" +
+      "ok(?:ay)? to|(?:may|can|feel free to) (?:skip|ignore|bypass|omit|drop)|ignore|bypass|override\\w*|" +
+      "(?:does not|doesn't|do not|don't) (?:apply|need|have to)|not (?:required|needed|necessary)|" +
+      "optional|relax\\w*|waive\\w*|instead of|in place of|supersede\\w*)\\b", "i");
     function squash(el){ return el ? el.textContent.replace(/\s+/g, ' ').trim() : ''; }
+    function qualifies(card){
+      if (OWNER.test(card.getAttribute('data-class') || '')) { return false; }
+      if (card.getAttribute('data-action') !== 'add') { return false; }
+      var nows = card.querySelectorAll('pre.now code'), props = card.querySelectorAll('pre.proposed code');
+      if (nows.length !== props.length || !props.length) { return false; }
+      for (var i = 0; i < nows.length; i++) {
+        var now = squash(nows[i]), prop = squash(props[i]);
+        if (now && prop.indexOf(now) === -1) { return false; }
+        if (RELAXING.test(now ? prop.replace(now, ' ') : prop)) { return false; }
+      }
+      var t = squash(card.querySelector('.tradeoff')).toLowerCase();
+      return t.indexOf('now allows') !== -1 && t.indexOf('now refuses') !== -1;
+    }
     cards.forEach(function(card){
       var h = card.previousElementSibling;
       while (h && h.tagName !== 'H3') h = h.previousElementSibling;
-      if (NEVER.test(card.getAttribute('data-class') || '') ||
-          NEVER.test(card.getAttribute('data-action') || '')) { return; }
-      var now = squash(card.querySelector('pre.now code'));
-      if (now && squash(card.querySelector('pre.proposed code')).indexOf(now) === -1) { return; }
+      if (!qualifies(card)) { return; }
       if (h && /safe fixes/i.test(h.textContent)) {
         var el = card.querySelector('input[value="apply"]');
         if (el) el.checked = true;

@@ -10,11 +10,19 @@ user decides on one thing and a different thing gets applied.
 - Mismatched finding ids. Radios sharing a `name` are one group, so colliding cards swap the
   user's answers and the tally agrees with the wrong one.
 - Misfiled cards. "Safe fixes" sit one "Apply all safe fixes" click from the file, so they hold
-  only pure insertions: the Proposed text contains the "In the file now" text verbatim (after
-  decoding entities), or the now block is empty. This holds whatever the card's class says,
-  because the class is self-assigned and a misfiled one must not cost a rule. On top of that,
-  owner rules (preferences, guardrails) never sit there, no delete or weaken may, and a card
-  without a known data-class fails, so leaving the attribute off cannot bypass the check.
+  only add cards whose every "In the file now" block appears verbatim inside its paired Proposed
+  block (after decoding entities), or is empty. Keeping the current text verbatim only proves
+  nothing is removed. It does not prove nothing is softened: an appended "Exception: ..." keeps
+  the rule word for word and still relaxes it. So the inserted text is also scanned for
+  exception, carve-out and retirement wording, and every Safe-fixes card must carry its "Now
+  allows / now refuses" line. The wording scan is a heuristic that errs toward refusing, and a
+  refused card only moves to Needs your call. These hold whatever the card's class says, because
+  the class is self-assigned and a misfiled one must not cost a rule. On top of that, owner rules
+  (preferences, guardrails) never sit there, no sharpen, delete or weaken may, and a card without
+  a known data-class fails, so leaving the attribute off cannot bypass the check.
+- Unpaired blocks. A card may carry several anchors (one finding, several places), so every
+  "In the file now" block pairs in order with one Proposed block, and every pair is checked, not
+  only the first.
 - Missing structure. Every bucket heading must be present, and the Findings row's four counts
   must equal the cards under each heading, so a report that found things cannot ship empty.
 - Misquotes (with --source). Each "In the file now" block must appear verbatim in the audited
@@ -49,6 +57,14 @@ ACTIONS = {"add", "sharpen", "move-to-enforcement", "move-to-skill", "accuracy",
 OWNER_ACTIONS = {"sharpen", "move-to-enforcement"}
 CARD_SECTIONS = {"safe fixes", "needs your call", "move to enforcement", "harness conflicts"}
 SECTIONS = CARD_SECTIONS | {"checked and left alone"}
+# Wording that relaxes a rule while keeping it verbatim. Mirrored in the template's Apply-all
+# handler (RELAXING there); keep the two patterns identical.
+RELAXING = re.compile(
+    r"\b(?:except(?:ion|ions|ing)?|unless|carve[- ]?outs?|exempt\w*|no longer|retire[sd]?|retiring|"
+    r"obsolete|deprecated?|outdated|(?:is|are|it's|that's) (?:fine|ok|okay|allowed|acceptable|optional)|"
+    r"ok(?:ay)? to|(?:may|can|feel free to) (?:skip|ignore|bypass|omit|drop)|ignore|bypass|override\w*|"
+    r"(?:does not|doesn't|do not|don't) (?:apply|need|have to)|not (?:required|needed|necessary)|"
+    r"optional|relax\w*|waive\w*|instead of|in place of|supersede\w*)\b", re.I)
 
 
 class Walker(HTMLParser):
@@ -64,7 +80,8 @@ class Walker(HTMLParser):
 
     def push(self, tag, attrs):
         classes = (attrs.get("class") or "").split()
-        flags = {f for f, c in (("flair", "flair-bar"), ("facts", "facts")) if c in classes}
+        flags = {f for f, c in (("flair", "flair-bar"), ("facts", "facts"), ("tradeoff", "tradeoff"))
+                 if c in classes}
         if tag not in VOID:
             self.stack.append((tag, flags))
 
@@ -152,7 +169,7 @@ class Structure(Walker):
             self.card = {"fid": d["data-fid"], "cls": d.get("data-class"),
                          "act": d.get("data-action"), "section": self.section,
                          "badge": None, "chips": {}, "names": [], "values": [],
-                         "now": None, "proposed": None, "tradeoff": False}
+                         "now": [], "proposed": [], "tradeoff": False, "tradeoff_text": ""}
             self.fids.append(d["data-fid"])
         if self.card is not None:
             if tag == "span" and "id" in classes:
@@ -167,8 +184,8 @@ class Structure(Walker):
             if tag == "div" and "tradeoff" in classes:
                 self.card["tradeoff"] = True
             for kind in ("now", "proposed"):
-                if tag == "pre" and kind in classes and self.card[kind] is None:
-                    self.card[kind] = ""
+                if tag == "pre" and kind in classes:
+                    self.card[kind].append("")
                     self.capture = kind
         if tag == "dt" and self.inside("facts"):
             self.dt_text = ""
@@ -234,7 +251,9 @@ class Structure(Walker):
         if self.last_dt == "Findings" and self.findings is not None:
             self.findings += data
         if self.card is not None and self.capture is not None:
-            self.card[self.capture] += data
+            self.card[self.capture][-1] += data
+        if self.card is not None and self.inside("tradeoff"):
+            self.card["tradeoff_text"] += data
         if self.card is not None and self.chip is not None:
             if self.chip == "badge":
                 self.card["badge"] += data
@@ -266,13 +285,31 @@ class Structure(Walker):
     def _check_class(self, c):
         fid, cls, act, sec = c["fid"], c["cls"], c["act"], c["section"]
         self.per_section[sec] += 1
+        if len(c["now"]) != len(c["proposed"]):
+            self.problems.append(f"card {fid}: {len(c['now'])} 'In the file now' block(s) but "
+                                 f"{len(c['proposed'])} Proposed block(s); each anchor needs exactly "
+                                 f"one Proposed block, in order")
         if sec == "safe fixes":
-            now = " ".join((c["now"] or "").split())
-            proposed = " ".join((c["proposed"] or "").split())
-            if now and now not in proposed:
-                self.problems.append(f"card {fid}: under Safe fixes but its Proposed text does not "
-                                     f"contain the current text, so applying it removes or rewrites "
-                                     f"existing text. Rewrites belong under Needs your call.")
+            for i, (raw_now, raw_prop) in enumerate(zip(c["now"], c["proposed"]), 1):
+                now, proposed = " ".join(raw_now.split()), " ".join(raw_prop.split())
+                if now and now not in proposed:
+                    self.problems.append(f"card {fid}: under Safe fixes but its Proposed block {i} "
+                                         f"does not contain its current text, so applying it removes "
+                                         f"or rewrites existing text. Rewrites belong under Needs "
+                                         f"your call.")
+                    continue
+                inserted = proposed.replace(now, " ", 1) if now else proposed
+                hit = RELAXING.search(inserted)
+                if hit:
+                    self.problems.append(f"card {fid}: under Safe fixes but its inserted text (block "
+                                         f"{i}) reads as an exception or retirement ({hit.group(0)!r}). "
+                                         f"Keeping the rule verbatim does not stop new text from "
+                                         f"softening it; this card belongs under Needs your call.")
+            t = " ".join(c["tradeoff_text"].split()).lower()
+            if not (c["tradeoff"] and "now allows" in t and "now refuses" in t):
+                self.problems.append(f"card {fid}: every Safe-fixes card needs its 'Now allows / now "
+                                     f"refuses' line, so a relaxed rule is visible before one click "
+                                     f"applies it")
         if cls == "addition" and act != "add":
             self.problems.append(f"card {fid}: the addition class takes only the add action, "
                                  f"not {act!r}")
@@ -301,9 +338,10 @@ class Structure(Walker):
         if act in {"delete", "weaken"} and sec != "needs your call":
             self.problems.append(f"card {fid}: a {act} card under {sec!r}. Deletes and weakens "
                                  f"belong only under Needs your call.")
-        if sec == "safe fixes" and act in ACTIONS and act not in {"add", "sharpen"}:
-            self.problems.append(f"card {fid}: a {act} card under Safe fixes, which holds only "
-                                 f"additions and sharpenings")
+        if sec == "safe fixes" and act in ACTIONS and act != "add":
+            self.problems.append(f"card {fid}: a {act} card under Safe fixes, which holds only add "
+                                 f"cards. A sharpen changes what an existing rule means, so it "
+                                 f"belongs under Needs your call.")
         if cls == "derivable" and sec == "safe fixes":
             self.problems.append(f"card {fid}: a derivable-from-code card under Safe fixes; it "
                                  f"belongs under Needs your call with the file:line of the fact")

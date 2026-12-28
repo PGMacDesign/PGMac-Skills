@@ -80,9 +80,9 @@ Style rules are not conflicts. A punctuation ban, a required comment prefix, a f
 
 ## Where it goes
 
-Which bucket the cards land in depends on what the conflict scan found, because Safe fixes hold only pure insertions:
+Every card here goes under Needs your call, because the rule relaxes grammar norms and Safe fixes hold only add cards that keep existing text verbatim and relax nothing. What the conflict scan found decides how many cards there are:
 
-- **The scan found nothing to change.** The rule goes in as a pure insertion into the communication or working-style section: the card anchors on an existing line, and its Proposed text is that line verbatim followed by the rule (or the card has no anchor and appends). That card may sit under Safe fixes.
+- **The scan found nothing to change.** The rule goes in as a pure insertion into the communication or working-style section: the card anchors on an existing line, and its Proposed text is that line verbatim followed by the rule (or the card has no anchor and appends). It still goes under Needs your call, not Safe fixes: the grammar clause grants a permission ("fragments ... are fine"), which relaxes how Claude writes, and Safe fixes hold only text that relaxes nothing (the checker's wording scan refuses it there). Fill in its "Now allows / now refuses" line.
 - **The scan flagged a clause.** Replacing it is a rewrite of existing text, so every card that touches it goes under Needs your call, whatever its class, with the flagged clause quoted and the owner's answer to the "too wordy" question on the card. The flagged clause is usually an owner preference: its card is a sharpen (the owner asked for this change in the session), and it carries the "now allows / now refuses" line. Replacement, not a second rule beside it, is still the goal, since an addition next to a contrary clause leaves both positions in the file.
 
 The places a full change touches, each its own card, named in each other's TLDR so the owner picks them together:
