@@ -98,7 +98,10 @@ theme handling, copy buttons, and callout styles are reusable as-is.
    evaluated collection mutated inside its own loop. Qualify ambiguous column names in SQL and ORM
    chains. Batch large mutations with a short pause and a progress indicator so a long-running step
    does not look hung. Assume the operator pastes whole blocks without reading every line, because
-   they will.
+   they will. In the HTML only, escape every command and `Expect:` value (`&` as `&amp;`, `<` as
+   `&lt;`, `>` as `&gt;`): the copy button copies the rendered text, so an unescaped heredoc,
+   redirect or entity-like string copies as something else. The markdown stays raw. Before
+   delivering, open the page and confirm each copy button yields exactly the command you wrote.
 
 8. **Access mode up front, loudly.** Any flag or mode whose absence causes a *silent* failure rather
    than an error belongs in step 1 with an explanation of what happens without it. A read-only
@@ -110,7 +113,9 @@ theme handling, copy buttons, and callout styles are reusable as-is.
 
 10. **Rollback as real commands.** A section with the actual revert, wired to the snapshot from step
     6. "Restore from the backup" is not a rollback plan; a pasteable block that puts every row back to
-    its exact prior state is.
+    its exact prior state is. Write the snapshot in a form that round-trips without losing precision
+    (timestamps with microseconds, not a default serializer that drops them), have the rollback count
+    the rows each write touched, and give it its own `Expect:` plus a query proving the revert landed.
 
 11. **"Worth knowing" to close.** Side effects, what comes back on its own, and specifically what will
     *not* self-heal so nobody goes hunting for it later. If a follow-up is time-boxed, put it here with

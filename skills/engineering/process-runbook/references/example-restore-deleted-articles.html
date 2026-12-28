@@ -179,14 +179,16 @@ scope.count</code></pre>
   <h2><span class="num">4</span> Save the undo list</h2>
   <p>This is your rollback and your evidence. Do not skip it.</p>
   <div class="code">
-    <pre><code>ids      = scope.pluck(:id)
-snapshot = scope.pluck(:id, :deleted_at, :updated_at)
+    <pre><code>snapshot = scope.order(:id)
+                .pluck(:id, :deleted_at, :updated_at)
+                .map { |id, d, u| [id, d.iso8601(6), u.iso8601(6)] }
+ids = snapshot.map(&amp;:first)
 
 puts ids.size
-puts snapshot.to_json</code></pre>
+puts JSON.generate(snapshot)</code></pre>
     <button class="copy">Copy</button>
   </div>
-  <div class="expect"><b>Expect:</b> <code>184</code>, then a long line of JSON.</div>
+  <div class="expect"><b>Expect:</b> <code>184</code>, then one long line of JSON starting <code>[[</code>.</div>
   <div class="warn">
     <b>Copy that JSON out of your terminal and save it locally</b> before you go any further.
     The console runs in a throwaway container, so anything written to disk there is gone when you exit.
@@ -194,6 +196,8 @@ puts snapshot.to_json</code></pre>
   <div class="note">
     Restoring wipes the original <code class="inl">deleted_at</code> values, and those timestamps are the proof that
     this was a person clicking delete rather than a bug. Once they're gone they're gone, so the snapshot is the only copy.
+    The timestamps are written with microseconds so the undo puts back the exact values, not rounded ones, and
+    <code class="inl">ids</code> comes from the same snapshot, so the restore touches exactly the rows you saved.
   </div>
 </div>
 
@@ -216,7 +220,7 @@ puts "\ndone: #{ids.size}"</code></pre>
   <div class="warn">
     <b>Use <code class="inl">ids</code>, not <code class="inl">scope</code>, inside the loop.</b>
     <code class="inl">scope</code> re-runs the query every time it's touched, and after the first batch it stops
-    matching the rows you already restored. Step 4 froze the list for exactly this reason.
+    matching the rows you already restored. Step 4 froze the list, from the same rows as the snapshot, for exactly this reason.
   </div>
 </div>
 
@@ -250,19 +254,31 @@ puts "\ndone: #{ids.size}"</code></pre>
 
 <h3 class="sec">If you need to undo it</h3>
 <div class="step">
-  <p>Paste the JSON you saved in step 4 in place of <code class="inl">SNAPSHOT</code>. This puts every article back to its original deleted state, timestamps and all.</p>
+  <p>Replace the placeholder line with the JSON line you saved in step 4, keeping the two <code class="inl">JSON</code> lines around it. This puts every article back to its original deleted state, timestamps and all. Left unedited, the block fails with a parse error and changes nothing.</p>
   <div class="code">
-    <pre><code>SNAPSHOT = [ ...paste the JSON from step 4 here... ]
+    <pre><code>SNAPSHOT = JSON.parse(&lt;&lt;~'JSON')
+  PASTE THE JSON LINE FROM STEP 4 HERE
+JSON
 
+reverted = 0
 SNAPSHOT.each do |id, deleted_at, updated_at|
-  Article.with_deleted
-         .where(id: id)
-         .update_all(deleted_at: deleted_at, updated_at: updated_at)
+  n = Article.with_deleted
+             .where(id: id)
+             .update_all(deleted_at: Time.iso8601(deleted_at),
+                         updated_at: Time.iso8601(updated_at))
+  puts "no row for #{id}" unless n == 1
+  reverted += n
 end
 
-puts "reverted: #{SNAPSHOT.size}"</code></pre>
+puts "reverted: #{reverted}"</code></pre>
     <button class="copy">Copy</button>
   </div>
+  <div class="expect"><b>Expect:</b> <code>reverted: 184</code>, with no <code>no row for</code> lines above it.</div>
+  <div class="code">
+    <pre><code>Article.with_deleted.where(id: SNAPSHOT.map(&amp;:first), deleted_at: nil).count</code></pre>
+    <button class="copy">Copy</button>
+  </div>
+  <div class="expect"><b>Expect:</b> <code>0</code>, every saved article is deleted again.</div>
 </div>
 
 <h3 class="sec">Worth knowing</h3>
@@ -279,29 +295,44 @@ puts "reverted: #{SNAPSHOT.size}"</code></pre>
 
 </div>
 
-<!-- Copy buttons. Reusable as-is: clipboard API with an execCommand fallback for file:// pages,
-     which is the common case here since these are opened as local files. -->
+<!-- Copy buttons. Reusable as-is. Tries the clipboard API, then execCommand('copy') where the
+     page may not use the API (some preview panes and sandboxed frames). If both fail, the code
+     block is left selected for a manual copy, so the button never says "Copied" when it wasn't. -->
 <script>
 document.querySelectorAll('button.copy').forEach(function(btn){
   btn.addEventListener('click', function(){
     var code = btn.parentElement.querySelector('code');
     var text = code.innerText;
+    var reset = function(ms){
+      setTimeout(function(){ btn.textContent='Copy'; btn.classList.remove('done'); }, ms);
+    };
     var done = function(){
       btn.textContent = 'Copied';
       btn.classList.add('done');
-      setTimeout(function(){ btn.textContent='Copy'; btn.classList.remove('done'); }, 1400);
+      reset(1400);
+    };
+    var manual = function(){
+      var range = document.createRange();
+      range.selectNodeContents(code);
+      var sel = window.getSelection();
+      sel.removeAllRanges(); sel.addRange(range);
+      btn.textContent = 'Select and press Cmd+C';
+      reset(4000);
+    };
+    var fallback = function(){
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch(e){ ok = false; }
+      document.body.removeChild(ta);
+      if (ok) { done(); } else { manual(); }
     };
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(text).then(done, fallback);
     } else { fallback(); }
-    function fallback(){
-      var ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position='fixed'; ta.style.opacity='0';
-      document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); done(); } catch(e){ btn.textContent='Press ⌘C'; }
-      document.body.removeChild(ta);
-    }
   });
 });
 </script>

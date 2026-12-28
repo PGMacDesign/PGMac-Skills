@@ -137,7 +137,13 @@
                 system BEFORE it went in this page. Never a plausible-looking guess.
        .stop    at a decision point. Name the tempting wrong move, do not just say "verify".
        .warn    a trap, placed at the step where it bites, with its mechanism.
-       .note    context or a why that is useful but not dangerous to miss.                     -->
+       .note    context or a why that is useful but not dangerous to miss.
+
+     Escape every command and Expect value placed in this HTML: & as &amp;, < as &lt;, > as &gt;.
+     The copy button copies the rendered text, so an unescaped heredoc (<<EOF), redirect or
+     entity-like string (&notify) copies as something other than what you wrote. The markdown
+     twin stays raw. After filling the page, open it and confirm each copy button yields exactly
+     the command you meant.                                                                     -->
 
 <div class="step">
   <h2><span class="num">1</span> {{OPEN_ACCESS}}</h2>
@@ -240,29 +246,44 @@
 
 </div>
 
-<!-- Copy buttons. Reusable as-is: clipboard API with an execCommand fallback for file:// pages,
-     which is the common case here since these are opened as local files. -->
+<!-- Copy buttons. Reusable as-is. Tries the clipboard API, then execCommand('copy') where the
+     page may not use the API (some preview panes and sandboxed frames). If both fail, the code
+     block is left selected for a manual copy, so the button never says "Copied" when it wasn't. -->
 <script>
 document.querySelectorAll('button.copy').forEach(function(btn){
   btn.addEventListener('click', function(){
     var code = btn.parentElement.querySelector('code');
     var text = code.innerText;
+    var reset = function(ms){
+      setTimeout(function(){ btn.textContent='Copy'; btn.classList.remove('done'); }, ms);
+    };
     var done = function(){
       btn.textContent = 'Copied';
       btn.classList.add('done');
-      setTimeout(function(){ btn.textContent='Copy'; btn.classList.remove('done'); }, 1400);
+      reset(1400);
+    };
+    var manual = function(){
+      var range = document.createRange();
+      range.selectNodeContents(code);
+      var sel = window.getSelection();
+      sel.removeAllRanges(); sel.addRange(range);
+      btn.textContent = 'Select and press Cmd+C';
+      reset(4000);
+    };
+    var fallback = function(){
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch(e){ ok = false; }
+      document.body.removeChild(ta);
+      if (ok) { done(); } else { manual(); }
     };
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(text).then(done, fallback);
     } else { fallback(); }
-    function fallback(){
-      var ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position='fixed'; ta.style.opacity='0';
-      document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); done(); } catch(e){ btn.textContent='Press ⌘C'; }
-      document.body.removeChild(ta);
-    }
   });
 });
 </script>
