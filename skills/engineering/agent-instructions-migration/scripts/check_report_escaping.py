@@ -10,33 +10,44 @@ user decides on one thing and a different thing gets applied.
 - Mismatched finding ids. Radios sharing a `name` are one group, so colliding cards swap the
   user's answers and the tally agrees with the wrong one.
 - Misfiled cards. "Safe fixes" sit one "Apply all safe fixes" click from the file, so they hold
-  only add cards whose every "In the file now" block appears verbatim inside its paired Proposed
-  block (after decoding entities), or is empty. Keeping the current text verbatim only proves
-  nothing is removed. It does not prove nothing is softened: an appended "Exception: ..." keeps
-  the rule word for word and still relaxes it. So the inserted text is also scanned for
-  exception, carve-out and retirement wording, and every Safe-fixes card must carry its "Now
-  allows / now refuses" line. The wording scan is a heuristic that errs toward refusing, and a
-  refused card only moves to Needs your call. These hold whatever the card's class says, because
-  the class is self-assigned and a misfiled one must not cost a rule. On top of that, owner rules
-  (preferences, guardrails) never sit there, no sharpen, delete or weaken may, and a card without
-  a known data-class fails, so leaving the attribute off cannot bypass the check.
+  only add cards whose every "In the file now" block appears exactly inside its paired Proposed
+  block (after decoding entities; only CRLF is normalized, so an indentation or line-break change
+  is a rewrite), or is empty. Keeping the current text verbatim only proves nothing is removed,
+  not that nothing is softened: an appended "Exception: ..." keeps the rule word for word and
+  still relaxes it. Two checks look for that. The inserted text is scanned for common exception,
+  permission and retirement phrasing; this is a backstop, it misses loosening worded any other
+  way, and every Safe fix still needs reading before Apply all. And the card's own "Now allows"
+  value must be exactly "nothing" or "none", with a non-empty "Now refuses" value: the check reads
+  the values in their spans, not the line's label. These hold whatever the card's class says,
+  because the class is self-assigned. On top of that, owner rules (preferences, guardrails) never
+  sit there, no sharpen, delete or weaken may, and a card without a known data-class fails, so
+  leaving the attribute off cannot bypass the check.
 - Unpaired blocks. A card may carry several anchors (one finding, several places), so every
   "In the file now" block pairs in order with one Proposed block, and every pair is checked, not
   only the first.
 - Missing structure. Every bucket heading must be present, and the Findings row's four counts
   must equal the cards under each heading, so a report that found things cannot ship empty.
-- Misquotes (with --source). Each "In the file now" block must appear verbatim in the audited
-  file, which catches double-escaped text and paraphrase.
+- Misquotes (with --source). Each "In the file now" block must appear exactly in the audited
+  file (CRLF normalized, nothing else), which catches double-escaped text, paraphrase and
+  reflowed whitespace.
+- Stale revision. The facts block's Revision row must equal a hash of every card's id, class,
+  action, heading, location, current and proposed text, and allows/refuses values. The copied
+  decision string carries that row, so a decision made on one revision cannot be applied to a
+  regenerated report. `--revision` prints the hash to write into the row, and to compare a pasted
+  decision string against before applying anything.
 
 The vocabulary (tags, attributes, comments, entities, script and style counts) is derived from
 the template, so the template is the one source of truth. That cuts both ways: an edit to the
 template widens what this accepts, so review template edits as checker edits.
 
     python3 check_report_escaping.py <report.html> [--source <audited file>] [--template <path>]
+    python3 check_report_escaping.py <report.html> --revision
 
 Exit 0 clean, 1 with the problems listed, 2 on bad arguments.
 """
 import argparse
+import hashlib
+import json
 import pathlib
 import re
 import sys
@@ -57,14 +68,27 @@ ACTIONS = {"add", "sharpen", "move-to-enforcement", "move-to-skill", "accuracy",
 OWNER_ACTIONS = {"sharpen", "move-to-enforcement"}
 CARD_SECTIONS = {"safe fixes", "needs your call", "move to enforcement", "harness conflicts"}
 SECTIONS = CARD_SECTIONS | {"checked and left alone"}
-# Wording that relaxes a rule while keeping it verbatim. Mirrored in the template's Apply-all
-# handler (RELAXING there); keep the two patterns identical.
-RELAXING = re.compile(
+# Common phrasing that relaxes a rule while keeping it verbatim: exceptions, permissions,
+# retirements. A backstop, not a guarantee ("for hotfixes, merge immediately" passes it). The
+# template's Apply-all handler embeds the same pattern; keep the two identical.
+RELAXING_PATTERN = (
     r"\b(?:except(?:ion|ions|ing)?|unless|carve[- ]?outs?|exempt\w*|no longer|retire[sd]?|retiring|"
-    r"obsolete|deprecated?|outdated|(?:is|are|it's|that's) (?:fine|ok|okay|allowed|acceptable|optional)|"
-    r"ok(?:ay)? to|(?:may|can|feel free to) (?:skip|ignore|bypass|omit|drop)|ignore|bypass|override\w*|"
-    r"(?:does not|doesn't|do not|don't) (?:apply|need|have to)|not (?:required|needed|necessary)|"
-    r"optional|relax\w*|waive\w*|instead of|in place of|supersede\w*)\b", re.I)
+    r"obsolete|deprecated?|outdated|"
+    r"(?:is|are|it's|that's) (?:fine|ok|okay|acceptable|optional|enough|sufficient)|suffices?|sufficient|"
+    r"ok(?:ay)? to|feel free\b|"
+    r"(?:may|can|are allowed to|is allowed to|are permitted to|is permitted to) (?!not\b|never\b|only\b)\w+|"
+    r"permitted|permissible|allowed|counts? as|"
+    r"(?<!n't )(?<!not )(?<!never )skip\w*|ignor\w*|bypass\w*|override\w*|"
+    r"(?:does not|doesn't|do not|don't|need not|needn't) (?:apply|need|have to|require)|"
+    r"not (?:required|needed|necessary|mandatory)|"
+    r"optional|relax\w*|waive\w*|instead of|in place of|supersede\w*)\b")
+RELAXING = re.compile(RELAXING_PATTERN, re.I)
+NOTHING = re.compile(r"(?:nothing|none)\.?", re.I)
+
+
+def exact(text):
+    """Only CRLF is normalized: indentation and line breaks are part of a rule."""
+    return text.replace("\r\n", "\n")
 
 
 class Walker(HTMLParser):
@@ -80,8 +104,11 @@ class Walker(HTMLParser):
 
     def push(self, tag, attrs):
         classes = (attrs.get("class") or "").split()
-        flags = {f for f, c in (("flair", "flair-bar"), ("facts", "facts"), ("tradeoff", "tradeoff"))
+        flags = {f for f, c in (("flair", "flair-bar"), ("facts", "facts"), ("tradeoff", "tradeoff"),
+                                ("loc", "loc"), ("allows", "allows"), ("refuses", "refuses"))
                  if c in classes}
+        if tag == "h2":
+            flags.add("h2")
         if tag not in VOID:
             self.stack.append((tag, flags))
 
@@ -136,6 +163,8 @@ class Structure(Walker):
         self.dt_text = None
         self.last_dt = None
         self.findings = None
+        self.revision_row = None
+        self.cards = []
         self.pre_depth = 0
         self.in_code = False
         self.code_closed_in_pre = False
@@ -169,7 +198,9 @@ class Structure(Walker):
             self.card = {"fid": d["data-fid"], "cls": d.get("data-class"),
                          "act": d.get("data-action"), "section": self.section,
                          "badge": None, "chips": {}, "names": [], "values": [],
-                         "now": [], "proposed": [], "tradeoff": False, "tradeoff_text": ""}
+                         "now": [], "proposed": [], "tradeoff": False, "h2": "", "loc": "",
+                         "allows": None, "refuses": None}
+            self.cards.append(self.card)
             self.fids.append(d["data-fid"])
         if self.card is not None:
             if tag == "span" and "id" in classes:
@@ -183,6 +214,9 @@ class Structure(Walker):
                 self.card["values"].append(d.get("value"))
             if tag == "div" and "tradeoff" in classes:
                 self.card["tradeoff"] = True
+            for kind in ("allows", "refuses"):
+                if tag == "span" and kind in classes and self.inside("tradeoff"):
+                    self.card[kind] = self.card[kind] or ""
             for kind in ("now", "proposed"):
                 if tag == "pre" and kind in classes:
                     self.card[kind].append("")
@@ -191,6 +225,8 @@ class Structure(Walker):
             self.dt_text = ""
         if tag == "dd" and self.last_dt == "Findings":
             self.findings = ""
+        if tag == "dd" and self.last_dt == "Revision":
+            self.revision_row = ""
 
         if tag == "pre":
             self.pre_depth += 1
@@ -211,6 +247,8 @@ class Structure(Walker):
             self.last_dt = " ".join(self.dt_text.split())
             self.dt_text = None
         if tag == "dd" and self.last_dt == "Findings" and self.findings is not None:
+            self.last_dt = None
+        if tag == "dd" and self.last_dt == "Revision" and self.revision_row is not None:
             self.last_dt = None
         if tag == "h3" and self.h3_text is not None:
             self.section = " ".join(self.h3_text.split()).lower()
@@ -250,10 +288,17 @@ class Structure(Walker):
             self.dt_text += data
         if self.last_dt == "Findings" and self.findings is not None:
             self.findings += data
+        if self.last_dt == "Revision" and self.revision_row is not None:
+            self.revision_row += data
         if self.card is not None and self.capture is not None:
             self.card[self.capture][-1] += data
-        if self.card is not None and self.inside("tradeoff"):
-            self.card["tradeoff_text"] += data
+        if self.card is not None:
+            for kind in ("h2", "loc"):
+                if self.inside(kind):
+                    self.card[kind] += data
+            for kind in ("allows", "refuses"):
+                if self.inside(kind) and self.card[kind] is not None:
+                    self.card[kind] += data
         if self.card is not None and self.chip is not None:
             if self.chip == "badge":
                 self.card["badge"] += data
@@ -289,33 +334,41 @@ class Structure(Walker):
             self.problems.append(f"card {fid}: {len(c['now'])} 'In the file now' block(s) but "
                                  f"{len(c['proposed'])} Proposed block(s); each anchor needs exactly "
                                  f"one Proposed block, in order")
+        allows = " ".join((c["allows"] or "").split())
+        refuses = " ".join((c["refuses"] or "").split())
         if sec == "safe fixes":
             for i, (raw_now, raw_prop) in enumerate(zip(c["now"], c["proposed"]), 1):
-                now, proposed = " ".join(raw_now.split()), " ".join(raw_prop.split())
+                now, proposed = exact(raw_now), exact(raw_prop)
                 if now and now not in proposed:
                     self.problems.append(f"card {fid}: under Safe fixes but its Proposed block {i} "
                                          f"does not contain its current text, so applying it removes "
                                          f"or rewrites existing text. Rewrites belong under Needs "
                                          f"your call.")
                     continue
-                inserted = proposed.replace(now, " ", 1) if now else proposed
-                hit = RELAXING.search(inserted)
+                inserted = proposed.replace(now, "\n", 1) if now else proposed
+                hit = RELAXING.search(" ".join(inserted.split()))
                 if hit:
                     self.problems.append(f"card {fid}: under Safe fixes but its inserted text (block "
                                          f"{i}) reads as an exception or retirement ({hit.group(0)!r}). "
                                          f"Keeping the rule verbatim does not stop new text from "
                                          f"softening it; this card belongs under Needs your call.")
-            t = " ".join(c["tradeoff_text"].split()).lower()
-            if not (c["tradeoff"] and "now allows" in t and "now refuses" in t):
-                self.problems.append(f"card {fid}: every Safe-fixes card needs its 'Now allows / now "
-                                     f"refuses' line, so a relaxed rule is visible before one click "
-                                     f"applies it")
+            if not NOTHING.fullmatch(allows):
+                self.problems.append(f"card {fid}: a Safe fix must allow nothing new, but its 'Now "
+                                     f"allows' value reads {allows!r}. Write exactly 'nothing' (or "
+                                     f"'none'), or move the card to Needs your call.")
+            if not refuses:
+                self.problems.append(f"card {fid}: its 'Now refuses' value is empty; say what the "
+                                     f"added text refuses, or 'nothing'")
         if cls == "addition" and act != "add":
             self.problems.append(f"card {fid}: the addition class takes only the add action, "
                                  f"not {act!r}")
-        if cls in OWNER and act != "move-to-enforcement" and not c["tradeoff"]:
-            self.problems.append(f"card {fid}: an {cls} card needs its 'now allows / now "
-                                 f"refuses' line")
+        if cls in OWNER and act != "move-to-enforcement":
+            if not allows or not refuses:
+                self.problems.append(f"card {fid}: an {cls} card needs non-empty 'Now allows' and "
+                                     f"'Now refuses' values in their spans, not just the label")
+            elif cls == "owner-guardrail" and not NOTHING.fullmatch(allows):
+                self.problems.append(f"card {fid}: a card that makes a guardrail allow something "
+                                     f"new ({allows!r}) is dropped, not proposed")
         if sec not in CARD_SECTIONS:
             self.problems.append(f"card {fid} sits under {sec!r}, which is not a decision bucket")
         if cls not in CLASSES:
@@ -349,8 +402,21 @@ class Structure(Walker):
             self.problems.append(f"card {fid}: action {act!r} under {sec!r}. Enforcement moves "
                                  f"have their own section and nothing else goes there.")
 
+    def revision(self):
+        def clean(t):
+            return " ".join((t or "").split())
+        rows = [[c["fid"], c["cls"], c["act"], clean(c["h2"]), clean(c["loc"]),
+                 [exact(t) for t in c["now"]], [exact(t) for t in c["proposed"]],
+                 clean(c["allows"]), clean(c["refuses"])] for c in self.cards]
+        return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+
     def finish(self):
         self._close_card()
+        row = " ".join((self.revision_row or "").split())
+        if row != self.revision():
+            self.problems.append(f"the Revision row reads {row!r} but the cards hash to "
+                                 f"{self.revision()!r}. Write the value --revision prints, after the "
+                                 f"last card edit.")
         for s in sorted(SECTIONS - self.headings):
             self.problems.append(f'section "{s}" is missing. Keep every heading; an empty bucket '
                                  f"keeps its heading with no cards.")
@@ -434,11 +500,11 @@ def check(path, template, source):
                          "if this is quoted text, escape { as &#123; like the other delimiters"))
 
     if source is not None:
-        src = " ".join(source.read_text(encoding="utf-8", errors="replace").split())
+        src = exact(source.read_text(encoding="utf-8", errors="replace"))
         now = NowText()
         now.feed(text)
         for i, b in enumerate(now.blocks, 1):
-            if " ".join(b.split()) not in src:
+            if exact(b) not in src:
                 failures.append(("source fidelity",
                                  f'"In the file now" block {i} is not verbatim in {source.name}',
                                  " ".join(b.split())[:120]))
@@ -463,7 +529,22 @@ def main():
     ap.add_argument("report")
     ap.add_argument("--template", default=str(DEFAULT_TEMPLATE))
     ap.add_argument("--source", help="the audited file; checks every 'In the file now' quote")
+    ap.add_argument("--revision", action="store_true",
+                    help="print the report's revision hash and exit, whatever else is wrong")
     a = ap.parse_args()
+    if a.revision:
+        report = pathlib.Path(a.report)
+        if not report.is_file():
+            print(f"not a file: {report}")
+            return 2
+        vocab = Vocab()
+        vocab.feed(pathlib.Path(a.template).read_text(encoding="utf-8"))
+        vocab.done()
+        st = Structure(vocab)
+        st.feed(report.read_text(encoding="utf-8", errors="replace"))
+        st._close_card()
+        print(st.revision())
+        return 0
     paths = [pathlib.Path(a.report), pathlib.Path(a.template)]
     if a.source:
         paths.append(pathlib.Path(a.source))

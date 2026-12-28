@@ -33,7 +33,7 @@ Guardrail rather than preference when the rule protects authorization, consent, 
 
 **Addition**: not an existing rule at all, but new text a card proposes (a gap from Step 5). It takes only the add action. If the card has to reword any existing line to fit the new text in, that line has its own class and the card is a rewrite of it, under Needs your call.
 
-Whatever the class, a card under Safe fixes must be an add whose Proposed text contains each current text verbatim, or that has no anchor; it must add no exception, carve-out or retirement wording; and it states what the file now allows and refuses. Keeping the current text verbatim proves only that nothing is removed. An appended "Exception: ..." keeps a guardrail word for word and still softens it, which is why the wording rule and the allows/refuses line exist. Classes are self-assigned and can be wrong; these rules are what keep a wrong one from costing or softening a rule in one click.
+Whatever the class, a card under Safe fixes must be an add whose Proposed text contains each current text exactly, whitespace included, or that has no anchor; it must relax nothing (no exception, permission, carve-out or retirement); and its allows value reads "nothing". Keeping the current text verbatim proves only that nothing is removed. An appended "Exception: ..." keeps a guardrail word for word and still softens it. The checker's wording scan catches common phrasings of that and misses others, so classes are self-assigned, the scan is a backstop, and the owner reading each Safe fix before Apply all is what actually catches a softening the scan missed. File by meaning, not by whether the scan would pass it.
 
 **Ties go to owner.** The cost of misfiling an owner rule as compensation is a deleted guardrail; the cost of the reverse is one unpruned line.
 
@@ -59,7 +59,7 @@ Harness safety and permission defaults (agent messages are not consent, the auto
 
 ## Allows and refuses
 
-Every Safe-fixes card, and any card that touches an owner rule, states on its tradeoff line what the file would now allow that it used to refuse, and what it would now refuse that it used to allow. A Safe fix with a non-empty "now allows" is misfiled: move it to Needs your call. A non-empty "now allows" for a guardrail means no card: drop it. A Move to enforcement card passes this trivially, because the sentence stays verbatim and the mechanism only refuses more.
+Every Safe-fixes card, and any card that touches an owner rule, states on its tradeoff line (in the `allows` and `refuses` spans, which the checker reads as values) what the file would now allow that it used to refuse, and what it would now refuse that it used to allow. A Safe fix with a non-empty "now allows" is misfiled: move it to Needs your call. A non-empty "now allows" for a guardrail means no card: drop it. A Move to enforcement card passes this trivially, because the sentence stays verbatim and the mechanism only refuses more.
 
 ## Calibration examples
 

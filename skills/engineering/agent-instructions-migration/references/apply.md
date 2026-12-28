@@ -4,7 +4,9 @@ Read in Step 8, after the owner pastes a decision string. The consent gate in SK
 
 ## 1. The report is the source of the text
 
-Open the report at the decision string's `Report:` path. For each applied id, take the "In the file now" and "Proposed" text from that card and decode it with Python's `html.unescape`, which handles every entity an escaper can emit (`&quot;`, `&#x27;` and `&#123;` included), rather than reversing a hand-picked few. Anchors are matched against the file only after decoding. Apply exactly the decoded text. If the report is gone, stop and say so: never regenerate a proposal from memory, because the owner approved the words on the card, not a description of them.
+Open the report at the decision string's `Report:` path. Before reading any card, run `python3 <skill-dir>/scripts/check_report_escaping.py <report> --revision` and compare its output with the string's `Revision:` line. If they differ, or the line is missing or reads `(missing)`, stop and apply nothing: the report was regenerated or edited after the owner decided, so the same ids may now name different cards. Say so and ask the owner to decide again on the current report.
+
+Then, for each applied id, take the "In the file now" and "Proposed" text from that card and decode it with Python's `html.unescape`, which handles every entity an escaper can emit (`&quot;`, `&#x27;` and `&#123;` included), rather than reversing a hand-picked few. Anchors are matched against the file only after decoding. Apply exactly the decoded text. If the report is gone, stop and say so: never regenerate a proposal from memory, because the owner approved the words on the card, not a description of them.
 
 Move to enforcement cards change no text in the file. Hand each one's mechanism to the `update-config` skill with the owner's pick if that skill is available; otherwise show the owner the exact settings fragment or hook spec and the file it belongs in, and let them apply it. Either way, confirm the sentence it keeps is still verbatim in the file.
 

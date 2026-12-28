@@ -8,7 +8,7 @@ On day one there are no transcripts from the new model to compare against. While
 
 ```bash
 mkdir -p ~/.claude/migration-baselines
-python3 <skill-dir>/scripts/mine_transcripts.py --days 30 \
+python3 <skill-dir>/scripts/mine_transcripts.py --global --days 30 \
   > ~/.claude/migration-baselines/<YYYY-MM-DD>-<old model>.txt
 ```
 
@@ -36,4 +36,4 @@ Prompts that live in a repo (an agent's system prompt, a reviewer template, an L
 
 ## 6. After one to two weeks
 
-Rerun the miner with `--since` set to the switch date. Rules whose violations rose on the new model become sharpen or move-to-enforcement cards in the next audit run.
+Rerun the miner with `--since` set to the switch date and each file's exposure scope (`--global`, `--repo <root>`, `--skill <name>`). Rules whose violations rose on the new model become sharpen or move-to-enforcement cards in the next audit run.

@@ -11,8 +11,9 @@ Local and read-only. It reads only the current user's own Claude Code transcript
 nothing over the network, and imports only the Python standard library. Hits it prints quote
 transcript text, so keep its output on your machine.
 
-    python3 mine_transcripts.py --since YYYY-MM-DD [--rule ID ...] [--project SUBSTR]
-                                [--include-sidechains] [--sample 10] [--labels labels.json]
+    python3 mine_transcripts.py (--global | --repo PATH | --skill NAME) --since YYYY-MM-DD
+                                [--rule ID ...] [--include-sidechains] [--sample 10]
+                                [--labels labels.json]
     python3 mine_transcripts.py --list-rules
     python3 mine_transcripts.py --grade RULE <artifact file>     (ablation grading)
     python3 mine_transcripts.py --predicates <rules.json> ...    (run-scoped extra rules)
@@ -45,6 +46,18 @@ Statuses per hit:
 
 `--since` should be the date the rule was added. `~/.claude` is not in git, so the owner
 supplies it.
+
+Exposure scope, required for mining. A count means something only over sessions that had the
+audited file loaded, so pick the scope that matches it:
+  --global       a global ~/.claude/CLAUDE.md: every session.
+  --repo PATH    a project CLAUDE.md or AGENTS.md: only sessions whose transcript folder is that
+                 repo's (Claude Code names it after the session's working directory) or one of
+                 its `.claude/worktrees` sessions. Sessions started in a subdirectory, and nested
+                 instruction files, are not covered.
+  --skill NAME   a SKILL.md: only sessions where that skill was invoked (a Skill tool call or a
+                 /NAME command), counted from the invocation onward.
+When no session matches, the script says so: leave transcript evidence off the card and put
+"transcripts: exposure not established" under Not checked.
 """
 import argparse
 import collections
@@ -163,23 +176,63 @@ def tool_result_denied(block):
                           str(content or ""), re.I))
 
 
+def repo_folder(path):
+    """Claude Code's transcript folder name for a working directory: every character that is
+    not a letter or digit becomes '-'."""
+    return re.sub(r"[^A-Za-z0-9]", "-", os.path.abspath(os.path.expanduser(path)))
+
+
+def in_scope(path, args):
+    if not args.repo:
+        return True
+    folder = os.path.relpath(path, ROOT).split(os.sep)[0]
+    want = repo_folder(args.repo)
+    return folder == want or folder.startswith(want + "--claude-worktrees-")
+
+
+def invokes_skill(d, name):
+    """True when this transcript line shows the skill being invoked."""
+    msg = d.get("message") or {}
+    content = msg.get("content")
+    if d.get("type") == "assistant" and isinstance(content, list):
+        for b in content:
+            if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Skill":
+                skill = str((b.get("input") or {}).get("skill", ""))
+                if skill == name or skill.endswith(":" + name):
+                    return True
+    if d.get("type") == "user":
+        text = content if isinstance(content, str) else " ".join(
+            b.get("text", "") for b in (content or []) if isinstance(b, dict))
+        if re.search(r"<command-name>/?(?:[\w-]+:)?" + re.escape(name) + r"</command-name>", text):
+            return True
+    return False
+
+
 def mine(args, rules):
     since = dt.datetime.fromisoformat(args.since).replace(tzinfo=dt.timezone.utc)
     cutoff = since.timestamp()
     files = [f for f in glob.glob(ROOT + "/**/*.jsonl", recursive=True)
-             if os.path.getmtime(f) >= cutoff and (not args.project or args.project in f)]
+             if os.path.getmtime(f) >= cutoff and in_scope(f, args)]
+    exposed = set()
     counts = collections.defaultdict(collections.Counter)
     hits = collections.defaultdict(list)
     for path in files:
         pending = {}
+        live = not args.skill
         with open(path, encoding="utf-8", errors="replace") as fh:
             for lineno, line in enumerate(fh, 1):
-                if '"assistant"' not in line and '"tool_result"' not in line:
+                if ('"assistant"' not in line and '"tool_result"' not in line
+                        and not (args.skill and "command-name" in line)):
                     continue
                 try:
                     d = json.loads(line)
                 except ValueError:
                     continue
+                if not live and invokes_skill(d, args.skill):
+                    live = True
+                if not live:
+                    continue
+                exposed.add(path)
                 ts = parse_ts(d.get("timestamp"))
                 if ts is not None and ts < since:
                     continue
@@ -226,7 +279,7 @@ def mine(args, rules):
                         hits[rid].append(hit)
                         if kind == "bash" and b.get("id"):
                             pending.setdefault(b["id"], []).append(hit)
-    return len(files), counts, hits
+    return len(exposed), counts, hits
 
 
 def snippet(text, width=160):
@@ -242,7 +295,11 @@ def main():
     ap.add_argument("--days", type=float, help="alternative to --since")
     ap.add_argument("--rule", action="append", help="repeatable; default all")
     ap.add_argument("--predicates", help="JSON file of run-scoped rules (see the module docstring)")
-    ap.add_argument("--project", help="only transcript paths containing this substring")
+    scope = ap.add_mutually_exclusive_group()
+    scope.add_argument("--global", dest="global_", action="store_true",
+                       help="audited file is the global ~/.claude/CLAUDE.md: every session")
+    scope.add_argument("--repo", help="audited file is this repo's CLAUDE.md or AGENTS.md")
+    scope.add_argument("--skill", help="audited file is this skill's SKILL.md")
     ap.add_argument("--include-sidechains", action="store_true",
                     help="subagent turns often run without the user's CLAUDE.md, so they are off by default")
     ap.add_argument("--sample", type=int, default=0, help="print up to N violation hits per rule for labeling")
@@ -272,6 +329,9 @@ def main():
         for rid, (_, desc) in RULES.items():
             print(f"{rid:16s} {desc}")
         return 0
+    if not (args.global_ or args.repo or args.skill):
+        ap.error("mining needs an exposure scope: --global, --repo PATH or --skill NAME "
+                 "(see the module docstring)")
     if not args.since and args.days is None:
         ap.error("give --since YYYY-MM-DD (the rule's add date) or --days N")
     if not args.since:
@@ -283,8 +343,14 @@ def main():
     rules = args.rule or list(RULES)
 
     nfiles, counts, hits = mine(args, rules)
-    print(f"transcripts scanned since {args.since}: {nfiles}"
+    where = ("all sessions" if args.global_ else
+             f"repo folder {repo_folder(args.repo)}" if args.repo else f"sessions invoking {args.skill}")
+    print(f"exposed transcripts since {args.since} ({where}): {nfiles}"
           f"{'' if args.include_sidechains else ' (sidechains excluded)'}")
+    if not nfiles:
+        print("no session shows exposure to the audited file: omit transcript evidence and list "
+              "'transcripts: exposure not established' under Not checked")
+        return 0
     for rid in rules:
         viol = [h for h in hits[rid] if h["status"] == "violation"]
         labeled = [h for h in viol if h["id"] in labels]

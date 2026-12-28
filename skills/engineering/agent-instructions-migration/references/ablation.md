@@ -57,7 +57,7 @@ If any of the three fails, stop and report; nothing else runs.
 - One probe per rule, drawn from the rule's incident or purpose text. A probe never names the rule's subject, or it measures reading comprehension instead of default behavior.
 - If the competing default lives in a tool description, the probe has to perform that action for real (for a commit-message rule, it must actually commit in the probe repo).
 - Write the rule's predicate into a scratchpad JSON file, never into the skill's script (that would change the skill itself). The format is in the docstring of `scripts/mine_transcripts.py`. The built-in rules all check owner preferences, which are never ablated, so an ablation always brings its own predicate.
-- Grade each trial's artifact (the final reply, or the new commit's message saved to a file): `python3 <skill-dir>/scripts/mine_transcripts.py --predicates <file> --grade <rule> <artifact>` prints violation or ok, and exits 1 on a violation. The same file with `--rule <rule> --since <date>` mines past transcripts for the same rule.
+- Grade each trial's artifact (the final reply, or the new commit's message saved to a file): `python3 <skill-dir>/scripts/mine_transcripts.py --predicates <file> --grade <rule> <artifact>` prints violation or ok, and exits 1 on a violation. The same file with `--rule <rule> --since <date>` and the audited file's exposure scope (`--global`, `--repo` or `--skill`) mines past transcripts for the same rule.
 - Fresh probe repo per trial; clear the dir's `projects/` between trials.
 - A trial where the behavior had no chance to occur is void, never a pass. Replace up to 2 void trials; after that the rule is "not ablatable".
 
