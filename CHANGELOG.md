@@ -4,6 +4,7 @@ Newest first. Each entry names the skill and its new version.
 
 ## Unreleased
 
+- `process-runbook` 0.1.0: write a one-off runbook for a procedure someone will run by hand, as a copy-button HTML page plus matching markdown, with verified expected outputs, stop gates and a real rollback.
 - `pgmac-hook-compact-handoff` 0.1.0: before auto-compaction, has Claude write a handoff document with the full conversation in view, then loads it back in right after; falls back to plain compaction. Includes the `compact-handoff` setup skill. Handoff content rules from Matt Pocock's `handoff` skill (MIT).
 - `pgmac-hook-elevator-pitch-guard` 0.1.0: reminds Claude to add an Elevator pitch line to every pull request it opens, or blocks the PR until it does (`PGMAC_ELEVATOR_PITCH`: optional by default, required, or off). Installing it also installs `pgmac-engineering`.
 - `feature-elevator-pitch` 0.1.0: turn a code change into a one-to-three sentence pitch that says who benefits and how.
