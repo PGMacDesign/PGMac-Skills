@@ -12,8 +12,10 @@ user decides on one thing and a different thing gets applied.
 - Misfiled cards. "Safe fixes" sit one "Apply all safe fixes" click from the file, so they hold
   only add cards whose every "In the file now" block appears exactly inside its paired Proposed
   block (after decoding entities; only CRLF is normalized, so an indentation or line-break change
-  is a rewrite), or is empty. Keeping the current text verbatim only proves nothing is removed,
-  not that nothing is softened: an appended "Exception: ..." keeps the rule word for word and
+  is a rewrite), or is empty. Keeping the current text verbatim proves nothing is removed, with
+  two exceptions refused outright: inserted HTML comment markers (`<!--`, `-->`), which Claude
+  Code strips along with what they wrap, and inserted code-fence markers (three backticks or
+  `~~~`), which turn a rule into a quoted example. It never proves nothing is softened: an appended "Exception: ..." keeps the rule word for word and
   still relaxes it. Two checks look for that. The inserted text is scanned for common exception,
   permission and retirement phrasing; this is a backstop, it misses loosening worded any other
   way, and every Safe fix still needs reading before Apply all. And the card's own "Now allows"
@@ -84,6 +86,9 @@ RELAXING_PATTERN = (
     r"optional|relax\w*|waive\w*|instead of|in place of|supersede\w*)\b")
 RELAXING = re.compile(RELAXING_PATTERN, re.I)
 NOTHING = re.compile(r"(?:nothing|none)\.?", re.I)
+# Markers that hide text without removing it: an HTML comment, or a code fence that turns a rule
+# into a quoted example. Punctuation, so RELAXING's word boundaries cannot see it.
+HIDING = re.compile(r"<!--|-->|```|~~~")
 
 
 def exact(text):
@@ -346,6 +351,13 @@ class Structure(Walker):
                                          f"your call.")
                     continue
                 inserted = proposed.replace(now, "\n", 1) if now else proposed
+                hider = HIDING.search(inserted)
+                if hider:
+                    self.problems.append(f"card {fid}: under Safe fixes but its inserted text (block "
+                                         f"{i}) adds {hider.group(0)!r}. An HTML comment or code "
+                                         f"fence hides the rule it wraps while keeping it verbatim "
+                                         f"(Claude Code strips HTML comments from CLAUDE.md); this "
+                                         f"card belongs under Needs your call.")
                 hit = RELAXING.search(" ".join(inserted.split()))
                 if hit:
                     self.problems.append(f"card {fid}: under Safe fixes but its inserted text (block "

@@ -697,6 +697,8 @@
         var now = exact(nows[i]), prop = exact(props[i]);
         if (now && prop.indexOf(now) === -1) { return false; }
         var inserted = now ? prop.replace(now, '\n') : prop;
+        // Comment and fence markers hide the rule they wrap while keeping it verbatim.
+        if (/<!--|-->|```|~~~/.test(inserted)) { return false; }
         if (RELAXING.test(inserted.replace(/\s+/g, ' '))) { return false; }
       }
       return NOTHING.test(val(card, 'allows')) && val(card, 'refuses') !== '';
