@@ -19,8 +19,9 @@ unreachable garbage. Everything else is opt-in, and each needs an explicit decis
   block in the template and set `XCODE_CACHE_PRUNE_ROOTS` (colon-separated absolute paths).
 - **`sims`** is opt-in and never part of `all`. It deletes, by UDID, only simulators simctl
   marks unavailable whose runtime is not installed, and nothing if either simctl query
-  fails. Safe (those simulators cannot boot), but it is a different tool acting on a
-  different subsystem, and some people prefer to keep simulator management manual.
+  fails. It is not free: each deleted simulator takes its installed apps and their data with
+  it, and reinstalling the runtime does not bring them back. Leave it out of an unattended
+  schedule unless the user has confirmed they don't need that data.
 
 ## Write it
 

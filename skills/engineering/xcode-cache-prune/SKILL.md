@@ -113,7 +113,7 @@ informed:
 | `inrepo-builds` | duplicate `<checkout>/build` trees | next build in that checkout is a full rebuild |
 | `ide-versions` | **cache** roots for IDE versions proven upgraded away from, keeping any `LocalHistory` inside | a re-index on next launch |
 | `ide-settings` | stale roots under Application Support only (pair it with `ide-versions` for both) | loses keymaps, code styles, plugin state if the version is not really retired |
-| `sims` (opt-in) | simulators simctl marks unavailable whose runtime is not installed, deleted one by one by UDID | none, they could never boot again |
+| `sims` (opt-in) | simulators simctl marks unavailable whose runtime is not installed, deleted one by one by UDID | each simulator's installed apps, their data and device state, for good; reinstalling that runtime would have made the devices usable again, but empty |
 
 Then apply exactly what they chose:
 
@@ -123,16 +123,19 @@ python3 <skill>/scripts/audit.py --apply derived-orphans ide-versions
 
 `all` is accepted for the impatient, and covers the first three rows. `ide-settings` and
 `sims` are deliberately outside `all` and have to be named, though they compose with it
-(`--apply all ide-settings sims` does everything). `sims` stays out because it acts on a
-different subsystem through `simctl`, and it never uses `simctl delete unavailable`, which
-also removes devices unavailable for other reasons; if either simctl inventory query fails,
-it deletes nothing. Those roots hold live IDE configuration, the only thing
-here a rebuild cannot recreate, and the `stale` verdict behind them depends on having found
+(`--apply all ide-settings sims` does everything). The `ide-settings` roots hold live IDE
+configuration, the only thing here a rebuild cannot recreate, and the `stale` verdict behind them depends on having found
 every installed copy of that IDE. When a settings-holding root is skipped for that reason,
 `--apply` prints a `kept` line naming it, so the choice is visible rather than silent. Report
 the reclaimed total and the free space after. Only deletions that verifiably completed count
 toward that total; anything that could not be fully removed prints a `FAILED` line and the
 script exits 1, so tell the user which paths need a look.
+
+`sims` stays out of `all` because deleting a simulator also deletes its installed apps and
+their data, which reinstalling the runtime does not bring back. Before naming it, ask whether
+any of those simulators hold app data or test fixtures the user still wants. It acts through
+`simctl`, never uses `simctl delete unavailable` (that also removes devices unavailable for
+other reasons), and deletes nothing if either simctl inventory query fails.
 
 The report may also list IDE roots marked `?`. Those are versions whose product was not found
 in `/Applications`, `~/Applications`, or the JetBrains Toolbox root (`~/Library/Application
