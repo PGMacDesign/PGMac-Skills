@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===================== html-flair: HEAD block =====================
+     Paste inside <head> right AFTER <meta charset> and the viewport meta, and
+     before any stylesheet, so the theme attribute is set before first paint (no
+     light flash in dark mode). Charset must stay within the first 1024 bytes.
+     If the page has its own tokens, point --flair-bg/fg/border at them. -->
+<script>
+(function () {
+  var t;
+  try { t = localStorage.getItem('flair-theme'); } catch (e) {}
+  if (t !== 'light' && t !== 'dark') {
+    t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
+<style>
+  :root { --flair-bg: #ffffff; --flair-fg: #18181b; --flair-border: #e4e4e7; }
+  :root[data-theme="dark"] { --flair-bg: #232327; --flair-fg: #f4f4f5; --flair-border: #3a3a42; }
+  /* Sits in the top-right of the page's content column (the element the BODY block is pasted
+     into, which needs position: relative). Tune the offsets from that container with
+     --flair-top / --flair-right so the buttons line up with the first line of content. */
+  .flair-bar { position: absolute; top: var(--flair-top, 12px); right: var(--flair-right, 12px); z-index: 2147483000; display: flex; gap: 6px; }
+  .flair-btn {
+    width: 38px; height: 38px; padding: 0; border-radius: 999px;
+    border: 1px solid var(--flair-border); background: var(--flair-bg); color: var(--flair-fg);
+    display: grid; place-items: center; cursor: pointer; font-size: 18px; line-height: 1;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .12); transition: transform .15s ease;
+  }
+  .flair-btn:hover { transform: scale(1.08); }
+  .flair-btn:active { transform: scale(.92); }
+  .flair-btn:focus-visible { outline: 2px solid var(--flair-fg); outline-offset: 2px; }
+  .flair-btn svg { width: 18px; height: 18px; }
+  .flair-sun { display: none; }
+  :root[data-theme="dark"] .flair-sun { display: block; }
+  :root[data-theme="dark"] .flair-moon { display: none; }
+  /* Layer the surprise draws into: above the page, below the buttons, never eats clicks. */
+  .flair-stage { position: fixed; inset: 0; pointer-events: none; z-index: 2147482999; overflow: hidden; }
+  @media print { .flair-bar, .flair-stage { display: none; } }
+</style>
+<!-- =================== end html-flair: HEAD block =================== -->
+
+
+<!-- REPLACE: filename only, not the full path -->
+<title>Migration report: {{FILENAME}}</title>
+<style>
+  /* Palette. Light by default; dark from the html-flair toggle, or the OS setting until the
+     user picks. --on-accent keeps text on accent and ok fills readable in both themes. */
+  :root{
+    --bg:#f7f7f8; --panel:#ffffff; --ink:#16181d; --muted:#5f6673;
+    --line:#e3e5ea; --accent:#2563eb; --accent-soft:#eff4ff;
+    --warn:#b45309; --warn-bg:#fff8eb; --warn-line:#f3d9a4;
+    --danger:#b42318; --danger-bg:#fef3f2; --danger-line:#fcc9c4;
+    --ok:#067647; --ok-bg:#f0fdf4; --ok-line:#bbf7d0;
+    --code-bg:#1a1d23; --code-ink:#e6e8ec;
+    --on-accent:#fff;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  :root[data-theme="dark"]{
+      --bg:#0e1014; --panel:#15181e; --ink:#e8eaee; --muted:#9aa2b1;
+      --line:#272b33; --accent:#6ea8fe; --accent-soft:#182130;
+      --warn:#e0a94a; --warn-bg:#241d0f; --warn-line:#4a3a1a;
+      --danger:#f08b84; --danger-bg:#2a1514; --danger-line:#5a2622;
+      --ok:#5fd39a; --ok-bg:#0f1f18; --ok-line:#1f4433;
+      --code-bg:#0a0c10; --code-ink:#e6e8ec;
+      --on-accent:#0b1220;
+  }
+  @media (prefers-color-scheme:dark){
+    :root:not([data-theme="light"]){
+      --bg:#0e1014; --panel:#15181e; --ink:#e8eaee; --muted:#9aa2b1;
+      --line:#272b33; --accent:#6ea8fe; --accent-soft:#182130;
+      --warn:#e0a94a; --warn-bg:#241d0f; --warn-line:#4a3a1a;
+      --danger:#f08b84; --danger-bg:#2a1514; --danger-line:#5a2622;
+      --ok:#5fd39a; --ok-bg:#0f1f18; --ok-line:#1f4433;
+      --code-bg:#0a0c10; --code-ink:#e6e8ec;
+      --on-accent:#0b1220;
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    padding:32px 20px 140px;   /* bottom pad clears the sticky decision bar */
+  }
+  .wrap{max-width:900px;margin:0 auto;position:relative;--flair-top:0;--flair-right:0}
+
+  header h1{font-size:26px;margin:0 0 6px;letter-spacing:-.3px;padding-right:96px}
+  header p.sub{margin:0 0 8px;color:var(--muted);font-size:14px;word-break:break-all}
+  header p.how{margin:0 0 24px;font-size:14px;padding:12px 14px;border-radius:8px;
+               background:var(--accent-soft);border:1px solid var(--line)}
+
+  .facts{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 18px;margin:0 0 28px}
+  .facts dl{display:grid;grid-template-columns:180px 1fr;gap:0;margin:0}
+  .facts dt{padding:11px 0;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+  .facts dd{padding:11px 0;margin:0;border-top:1px solid var(--line);font-size:14px}
+  .facts dl > dt:first-of-type, .facts dl > dt:first-of-type + dd{border-top:none}
+  .facts code{font-family:var(--mono);font-size:12.5px;word-break:break-all}
+  @media (max-width:620px){
+    .facts dl{grid-template-columns:1fr}
+    .facts dd{padding-top:0;border-top:none}
+    .facts dt{padding-bottom:2px}
+  }
+
+  h3.sec{font-size:13px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);
+         margin:36px 0 6px;font-weight:600}
+  p.seclead{margin:0 0 14px;color:var(--muted);font-size:13.5px}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+        padding:18px 20px;margin:0 0 14px}
+  .card.chosen-apply{border-color:var(--ok)}
+  .card.chosen-skip{opacity:.62}
+  .card h2{font-size:16px;margin:0 0 10px;display:flex;align-items:center;gap:9px;
+           flex-wrap:wrap;letter-spacing:-.2px}
+  .id{flex:0 0 auto;font-family:var(--mono);font-size:12px;font-weight:600;
+      background:var(--accent);color:var(--on-accent);border-radius:6px;padding:3px 7px}
+  .chip{flex:0 0 auto;font-size:11.5px;font-weight:600;border-radius:5px;padding:3px 7px;
+        border:1px solid var(--line);color:var(--muted);background:var(--bg);
+        text-transform:uppercase;letter-spacing:.4px}
+  .chip.models{text-transform:none;letter-spacing:0;font-weight:500;font-family:var(--mono);font-size:11px}
+  .loc{font-family:var(--mono);font-size:12px;color:var(--muted);margin:0 0 12px;word-break:break-all}
+  /* One plain sentence per card, above the dense blocks, so the decision is legible
+     without reading the evidence. */
+  .tldr{font-size:15px;line-height:1.55;margin:0 0 14px;padding:11px 14px;border-radius:8px;
+        background:var(--bg);border:1px solid var(--line);border-left:3px solid var(--accent)}
+  .tldr b{color:var(--accent);font-weight:600}
+
+  .blk{margin:0 0 12px}
+  .blk > .lbl{font-size:11.5px;text-transform:uppercase;letter-spacing:.5px;
+              color:var(--muted);font-weight:600;margin:0 0 5px}
+  .code{position:relative}
+  pre{
+    margin:0;background:var(--code-bg);color:var(--code-ink);border-radius:8px;
+    padding:14px 58px 14px 14px;   /* right pad keeps text clear of the copy button */
+    overflow-x:auto;white-space:pre-wrap;word-break:break-word;
+    font-family:var(--mono);font-size:12.5px;line-height:1.6;-webkit-text-size-adjust:100%;
+  }
+  pre.now{border-left:3px solid var(--danger)}
+  pre.proposed{border-left:3px solid var(--ok)}
+  pre.harness{border-left:3px solid var(--warn)}
+  button.copy{
+    position:absolute;top:8px;right:8px;background:rgba(255,255,255,.08);color:#cfd4dd;
+    border:1px solid rgba(255,255,255,.15);border-radius:6px;
+    font:500 11.5px/1 -apple-system,sans-serif;padding:6px 9px;cursor:pointer;transition:.12s;
+  }
+  button.copy:hover{background:rgba(255,255,255,.16);color:#fff}
+  button.copy.done{background:var(--ok);border-color:var(--ok);color:var(--on-accent)}
+
+  .why{border:1px solid var(--line);background:var(--accent-soft);padding:11px 13px;
+       border-radius:8px;margin:0 0 12px;font-size:13.5px}
+  .tradeoff{border:1px solid var(--warn-line);background:var(--warn-bg);padding:11px 13px;
+            border-radius:8px;margin:0 0 12px;font-size:13.5px}
+  .tradeoff b{color:var(--warn)}
+  .evidence{border:1px dashed var(--line);padding:9px 13px;border-radius:8px;margin:0 0 12px;
+            font-size:13px;color:var(--muted)}
+  .evidence b{color:var(--ink)}
+  .why b,.tradeoff b,.evidence b{font-weight:600}
+  .why code,.tradeoff code,.evidence code{font-family:var(--mono);font-size:12px}
+
+  /* Decision control. Two explicit choices so "skip" is distinguishable from "not yet decided". */
+  .choose{display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+          border-top:1px solid var(--line);padding-top:13px;margin-top:2px}
+  .choose > span.q{font-size:13px;color:var(--muted);margin-right:2px}
+  .choose label{font-size:13px;font-weight:500;border:1px solid var(--line);border-radius:7px;
+                padding:6px 12px;cursor:pointer;background:var(--bg);user-select:none}
+  .choose input{position:absolute;opacity:0;width:0;height:0}
+  .choose label:hover{border-color:var(--accent)}
+  .choose label.on-apply{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+  .choose label.on-skip{background:var(--danger-bg);border-color:var(--danger-line);color:var(--danger)}
+
+  ul{margin:0 0 12px;padding-left:20px;font-size:14px}
+  li{margin-bottom:6px}
+  ul:last-child{margin-bottom:0}
+  code.inl{font-family:var(--mono);font-size:12.5px;background:var(--bg);
+           border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+
+  /* Sticky decision bar. The report cannot talk back to the session, so its job is to
+     produce one pasteable string. */
+  .bar{position:fixed;left:0;right:0;bottom:0;background:var(--panel);
+       border-top:1px solid var(--line);padding:12px 20px;
+       box-shadow:0 -6px 20px rgba(0,0,0,.10);z-index:50}
+  .bar .inner{max-width:900px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .bar .tally{font-size:13px;color:var(--muted);flex:1 1 200px}
+  .bar .tally b{color:var(--ink)}
+  .bar button{font:600 13px/1 -apple-system,sans-serif;border-radius:8px;padding:10px 14px;
+              cursor:pointer;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+  .bar button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+  .bar button.primary.done{background:var(--ok);border-color:var(--ok)}
+  .bar button:hover{filter:brightness(1.06)}
+  .bar .hint{flex-basis:100%;font-size:12px;color:var(--muted);margin:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<!-- ===================== html-flair: BODY block =====================
+     Paste as the FIRST child of the page's main content container (the centered,
+     max-width wrapper), and give that container position: relative. If the page
+     has no such wrapper, paste right after <body>. Replace the surprise button's emoji/SVG,
+     aria-label and title from the picker's brief, then fill in flairSurprise(). -->
+<div class="flair-bar">
+  <button class="flair-btn" id="flairSurprise" type="button" aria-label="SURPRISE_LABEL" title="SURPRISE_HINT">SURPRISE_ICON</button>
+  <button class="flair-btn" id="flairTheme" type="button" aria-label="Switch to dark mode" title="Switch to dark mode">
+    <svg class="flair-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <svg class="flair-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v2.5M12 20v2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M1.5 12H4M20 12h2.5M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></svg>
+  </button>
+</div>
+<div class="flair-stage" id="flairStage" aria-hidden="true"></div>
+<script>
+(function () {
+  var root = document.documentElement;
+  var themeBtn = document.getElementById('flairTheme');
+  function syncThemeLabel() {
+    var label = root.getAttribute('data-theme') === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+    themeBtn.setAttribute('aria-label', label);
+    themeBtn.title = label;
+  }
+  themeBtn.addEventListener('click', function () {
+    var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('flair-theme', next); } catch (e) {}
+    syncThemeLabel();
+  });
+  syncThemeLabel();
+
+  var stage = document.getElementById('flairStage');
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var clicks = 0;
+
+  // Build the rolled surprise here. `stage` is the full-viewport layer to draw into,
+  // `clicks` counts presses (for twists), `reduceMotion` selects the calm variant.
+  function flairSurprise() {
+    clicks += 1;
+    /* SURPRISE_IMPLEMENTATION */
+  }
+
+  document.getElementById('flairSurprise').addEventListener('click', flairSurprise);
+})();
+</script>
+<!-- =================== end html-flair: BODY block =================== -->
+
+<!-- ============ REPLACE BLOCK 1: header ============ -->
+<header>
+  <h1>Migration report: {{FILENAME}}</h1>
+  <p class="sub">{{FULL_PATH}}</p>
+  <p class="how">Pick <b>Apply</b> or <b>Skip</b> on each card, then hit
+    <b>Copy decisions</b> at the bottom and paste the result back into Claude Code. Only the cards
+    you mark Apply get edited. Anything left undecided is treated as Skip.</p>
+</header>
+
+<!-- ============ REPLACE BLOCK 2: facts ============
+     Keep every row. "Docs fetched", "Prompt-audit" and "Harness" exist so a finding can be
+     re-checked later against the same sources and configuration. A failed fetch makes the run
+     partial: say which URL failed and which checks did not run. "Not checked" names, per section
+     of the audited file, what was read closely and what was only skimmed.
+     The only links allowed anywhere are https:// links in this block.                          -->
+<div class="facts">
+  <dl>
+    <dt>File</dt>            <dd><code>{{FULL_PATH}}</code>, {{LINE_COUNT}} lines</dd>
+    <dt>Source of truth</dt> <dd>{{CANONICAL_COPY_AND_BACKUP_PLAN}}</dd>
+    <dt>Read by</dt>         <dd>{{CONSUMERS_OF_THIS_FILE}}</dd>
+    <dt>Written for</dt>     <dd>{{ERA_AND_HOW_DATED}}</dd>
+    <dt>Migrating to</dt>    <dd>{{TARGET_MODEL_OR_MODELS}}</dd>
+    <dt>Prompt-audit</dt>    <dd>{{PROMPT_AUDIT_STATUS}}</dd>
+    <dt>Docs fetched</dt>    <dd><a href="https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices.md">hub</a> {{URLS_AND_WHETHER_EACH_SUCCEEDED}}</dd>
+    <dt>Harness</dt>         <dd>Claude Code {{VERSION}}, model {{ACTIVE_MODEL}}{{NOTABLE_PLUGINS}}</dd>
+    <dt>Enforcement</dt>     <dd>{{SETTINGS_HOOKS_AND_AUTO_MODE_SUMMARY}}</dd>
+    <dt>Size</dt>            <dd>{{SIZE_FACTS}}</dd>
+    <dt>Revision</dt>        <dd><code>{{REVISION}}</code></dd>
+    <dt>Findings</dt>        <dd>{{N}} safe fixes, {{N}} need your call, {{N}} move to enforcement, {{N}} harness conflicts</dd>
+    <dt>Not checked</dt>     <dd>{{WHAT_THIS_RUN_DID_NOT_COVER}}</dd>
+  </dl>
+</div>
+
+<!-- ============ REPLACE BLOCK 3: the bucket sections ============
+     Escape every value you substitute: & to &amp; first, then < to &lt;, > to &gt;, and { to
+     &#123;. Audited files contain tags such as <tone_preference> and sometimes live markup, and an
+     unescaped quote either vanishes from the card or runs when the report opens. The Copy
+     buttons read innerText, so escaping is also what makes them hand back the original text.
+
+     Order is fixed: safe fixes, needs your call, move to enforcement, harness conflicts, then
+     checked and left alone. Keep every heading. A bucket with no findings keeps its heading and
+     lead with no cards, and the Findings row counts must equal the cards under each heading.
+
+     Safe fixes hold only add cards. Each "In the file now" block appears exactly (whitespace
+     included) inside its paired Proposed block, or is empty (an append). That only proves nothing
+     is removed, not that nothing is softened: an appended exception keeps the rule verbatim and
+     still relaxes it. So text that adds an exception, permission, carve-out or retirement goes
+     under Needs your call, and every Safe-fixes card fills its allows span with exactly
+     "nothing" (or "none") and its refuses span with what the text refuses. The checker and the
+     Apply-all button both read those values and scan the inserted text for common loosening
+     phrasing. The scan is a backstop that misses other wordings, so whoever fills this in still
+     files by meaning, and the owner still reads every Safe fix before Apply all. A card with
+     several anchors repeats the now/Proposed pair per anchor, in order, and every pair is
+     checked.
+
+     Each card carries data-class and data-action, mirrored in its two chips. The checker reads
+     them, so they must be exact:
+       data-class:  owner-preference | owner-guardrail | model-compensation | off-code-fact |
+                    derivable | procedure | addition
+       data-action: add | sharpen | move-to-enforcement | move-to-skill | accuracy | delete | weaken
+     addition means new text that changes no existing rule, and takes only the add action.
+     Owner classes only ever get sharpen or move-to-enforcement, and never sit under Safe fixes;
+     an owner sharpen card carries the "Now allows / now refuses" line, as does every Safe-fixes
+     card. Delete and weaken cards
+     sit only under Needs your call. Move-to-enforcement cards sit only in their own section.
+
+     The TLDR is the part most readers read: two plain sentences, what breaks today and what the
+     change does about it. No paths, line numbers, doc quotes or skill vocabulary.
+
+     The id is one string in four places: the badge, data-fid, and both radio names. Ids run
+     F1, F2, F3 across the whole report. Leave every radio unchecked.                          -->
+
+<h3 class="sec">Safe fixes</h3>
+<p class="seclead">Additions meant to remove, reword and relax nothing already in the file. The docs
+  support them, they survived the harness and contradiction checks, and they touch no rule you
+  decided on. A wording check catches common exception phrasing, not every kind, so read each one
+  before using Apply all.</p>
+
+<div class="card" data-fid="F1" data-class="{{RULE_CLASS}}" data-action="add">
+  <h2><span class="id">F1</span> {{ONE_LINE_WHAT_CHANGES}}
+    <span class="chip cls">{{RULE_CLASS}}</span>
+    <span class="chip act">add</span>
+    <span class="chip models">{{MODELS_THIS_APPLIES_TO}}</span></h2>
+  <p class="loc">{{FILE}}:{{LINE_OR_RANGE}} &middot; read by {{CONSUMERS}}</p>
+  <div class="tldr"><b>TLDR:</b> {{PLAIN_LANGUAGE_WHAT_BREAKS_AND_WHAT_THE_FIX_DOES}}</div>
+
+  <div class="blk">
+    <p class="lbl">In the file now</p>
+    <div class="code"><pre class="now"><code>{{EXACT_CURRENT_TEXT}}</code></pre></div>
+  </div>
+
+  <div class="blk">
+    <p class="lbl">Proposed</p>
+    <div class="code"><pre class="proposed"><code>{{CURRENT_TEXT_VERBATIM_THEN_NEW_TEXT_THAT_RELAXES_NOTHING}}</code></pre>
+      <button class="copy">Copy</button></div>
+  </div>
+
+  <!-- Quote the doc and name the model it was measured on. -->
+  <div class="why"><b>Why:</b> {{WHAT_CURRENT_GUIDANCE_SAYS_QUOTED}} ({{WHICH_MODEL_GUIDE}})</div>
+  <div class="evidence"><b>Evidence:</b> {{EVIDENCE}}</div>
+  <!-- Required on every Safe-fixes card: what the file would now allow and refuse. -->
+  <div class="tradeoff"><b>Now allows / now refuses:</b> Now allows <span class="allows">nothing</span>; now refuses <span class="refuses">{{WHAT_THE_FILE_NOW_REFUSES_OR_NOTHING}}</span>.</div>
+
+  <div class="choose">
+    <span class="q">Decision:</span>
+    <label><input type="radio" name="F1" value="apply"><span>Apply</span></label>
+    <label><input type="radio" name="F1" value="skip"><span>Skip</span></label>
+  </div>
+</div>
+
+<h3 class="sec">Needs your call</h3>
+<p class="seclead">Real tradeoffs, and every delete or weaken. A doc saying a line is no longer
+  needed is a nomination, not proof; the Evidence row says what was actually tested.</p>
+
+<div class="card" data-fid="F2" data-class="{{RULE_CLASS}}" data-action="{{ACTION}}">
+  <h2><span class="id">F2</span> {{ONE_LINE_WHAT_CHANGES}}
+    <span class="chip cls">{{RULE_CLASS}}</span>
+    <span class="chip act">{{ACTION}}</span>
+    <span class="chip models">{{MODELS_THIS_APPLIES_TO}}</span></h2>
+  <p class="loc">{{FILE}}:{{LINE_OR_RANGE}} &middot; read by {{CONSUMERS}}</p>
+  <div class="tldr"><b>TLDR:</b> {{PLAIN_LANGUAGE_WHAT_BREAKS_AND_WHAT_THE_FIX_DOES}}</div>
+
+  <div class="blk">
+    <p class="lbl">In the file now</p>
+    <div class="code"><pre class="now"><code>{{EXACT_CURRENT_TEXT}}</code></pre></div>
+  </div>
+
+  <div class="blk">
+    <p class="lbl">Proposed</p>
+    <div class="code"><pre class="proposed"><code>{{REPLACEMENT_TEXT}}</code></pre>
+      <button class="copy">Copy</button></div>
+  </div>
+
+  <div class="why"><b>Why:</b> {{WHAT_CURRENT_GUIDANCE_SAYS_QUOTED}} ({{WHICH_MODEL_GUIDE}})</div>
+  <div class="evidence"><b>Evidence:</b> {{EVIDENCE}}</div>
+  <!-- One line: what applying it costs, and for a touched rule what it now allows and refuses. -->
+  <div class="tradeoff"><b>The tradeoff:</b> {{WHAT_YOU_LOSE_IF_YOU_APPLY_IT}} Now allows <span class="allows">{{WHAT_IT_NOW_ALLOWS_OR_NOTHING}}</span>; now refuses <span class="refuses">{{WHAT_IT_NOW_REFUSES_OR_NOTHING}}</span>.</div>
+
+  <div class="choose">
+    <span class="q">Decision:</span>
+    <label><input type="radio" name="F2" value="apply"><span>Apply</span></label>
+    <label><input type="radio" name="F2" value="skip"><span>Skip</span></label>
+  </div>
+</div>
+
+<h3 class="sec">Move to enforcement</h3>
+<p class="seclead">Rules that have to hold every time. The mechanism makes them hold; the sentence
+  stays in the file word for word, because auto mode and other readers still need it.</p>
+
+<div class="card" data-fid="F3" data-class="{{RULE_CLASS}}" data-action="move-to-enforcement">
+  <h2><span class="id">F3</span> {{ONE_LINE_WHAT_CHANGES}}
+    <span class="chip cls">{{RULE_CLASS}}</span>
+    <span class="chip act">move-to-enforcement</span>
+    <span class="chip models">{{MODELS_THIS_APPLIES_TO}}</span></h2>
+  <p class="loc">{{FILE}}:{{LINE_OR_RANGE}} &middot; read by {{CONSUMERS}}</p>
+  <div class="tldr"><b>TLDR:</b> {{PLAIN_LANGUAGE_WHAT_BREAKS_AND_WHAT_THE_FIX_DOES}}</div>
+
+  <div class="blk">
+    <p class="lbl">Stays in the file, unchanged</p>
+    <div class="code"><pre class="now"><code>{{EXACT_CURRENT_TEXT}}</code></pre></div>
+  </div>
+
+  <div class="blk">
+    <p class="lbl">Proposed mechanism</p>
+    <div class="code"><pre class="proposed"><code>{{DENY_RULE_OR_HOOK_SPEC}}</code></pre>
+      <button class="copy">Copy</button></div>
+  </div>
+
+  <ul>
+    <li><b>Must block:</b> {{ONE_INPUT_THE_MECHANISM_MUST_STOP}}</li>
+    <li><b>Must allow:</b> {{ONE_INPUT_IT_MUST_LET_THROUGH}}</li>
+  </ul>
+
+  <div class="why"><b>Why:</b> {{CURRENT_ENFORCEMENT_AND_THE_GAP}}</div>
+  <div class="evidence"><b>Evidence:</b> {{EVIDENCE}}</div>
+
+  <div class="choose">
+    <span class="q">Decision:</span>
+    <label><input type="radio" name="F3" value="apply"><span>Apply</span></label>
+    <label><input type="radio" name="F3" value="skip"><span>Skip</span></label>
+  </div>
+</div>
+
+<h3 class="sec">Harness conflicts</h3>
+<p class="seclead">Rules competing with a live Claude Code default and losing. A deliberate override
+  is fine; the fix is to name the default it overrides so it cannot lose quietly.</p>
+
+<div class="card" data-fid="F4" data-class="{{RULE_CLASS}}" data-action="sharpen">
+  <h2><span class="id">F4</span> {{ONE_LINE_WHAT_CHANGES}}
+    <span class="chip cls">{{RULE_CLASS}}</span>
+    <span class="chip act">sharpen</span>
+    <span class="chip models">{{MODELS_THIS_APPLIES_TO}}</span></h2>
+  <p class="loc">{{FILE}}:{{LINE_OR_RANGE}} &middot; read by {{CONSUMERS}}</p>
+  <div class="tldr"><b>TLDR:</b> {{PLAIN_LANGUAGE_WHAT_BREAKS_AND_WHAT_THE_FIX_DOES}}</div>
+
+  <div class="blk">
+    <p class="lbl">In the file now</p>
+    <div class="code"><pre class="now"><code>{{EXACT_CURRENT_TEXT}}</code></pre></div>
+  </div>
+
+  <!-- Quote the default verbatim and name where it came from: system prompt, a built-in tool
+       description, an Anthropic reminder, or the auto-mode defaults. Nothing the user wrote. -->
+  <div class="blk">
+    <p class="lbl">Live default it collides with ({{DEFAULT_SOURCE}})</p>
+    <div class="code"><pre class="harness"><code>{{EXACT_HARNESS_TEXT}}</code></pre></div>
+  </div>
+
+  <div class="blk">
+    <p class="lbl">Proposed</p>
+    <div class="code"><pre class="proposed"><code>{{REPLACEMENT_THAT_NAMES_THE_OVERRIDE}}</code></pre>
+      <button class="copy">Copy</button></div>
+  </div>
+
+  <div class="why"><b>Why:</b> {{WHY_THE_RULE_AS_WRITTEN_MAY_LOSE}}</div>
+  <div class="tradeoff"><b>Now allows / now refuses:</b> Now allows <span class="allows">{{WHAT_IT_NOW_ALLOWS_OR_NOTHING}}</span>; now refuses <span class="refuses">{{WHAT_IT_NOW_REFUSES_OR_NOTHING}}</span>.</div>
+  <div class="evidence"><b>Evidence:</b> {{EVIDENCE}}</div>
+
+  <div class="choose">
+    <span class="q">Decision:</span>
+    <label><input type="radio" name="F4" value="apply"><span>Apply</span></label>
+    <label><input type="radio" name="F4" value="skip"><span>Skip</span></label>
+  </div>
+</div>
+
+<!-- ============ REPLACE BLOCK 4: checked and left alone ============
+     What was examined and found sound, what this run did not cover, and observations that
+     failed the evidence gate (the tension, plus the note that nothing shows it causing harm).
+     If every finding was gated out, the buckets stay as empty headings, the Findings row
+     reads zero, and this section carries the report. That is a successful run.               -->
+<h3 class="sec">Checked and left alone</h3>
+<div class="card">
+  <ul>
+    <li><b>{{RULE_OR_SECTION}}</b> {{WHY_IT_IS_STILL_RIGHT}}</li>
+    <li><b>{{LOAD_BEARING_OVERRIDE}}</b> {{WHICH_DEFAULT_IT_CORRECTLY_PREVENTS}}</li>
+    <li><b>{{THING_CURRENT_DOCS_ASK_FOR_THAT_THE_FILE_ALREADY_HAS}}</b> {{WHERE_IT_LIVES}}</li>
+  </ul>
+</div>
+
+</div>
+
+<!-- ============ Reusable as-is below this line. No edits needed. ============ -->
+<div class="bar">
+  <div class="inner">
+    <!-- Counters are separate nodes so paint() can set textContent instead of building
+         markup. Nothing on this page assembles HTML from a string. -->
+    <div class="tally"><b id="t-apply">0</b> to apply &middot; <b id="t-skip">0</b> skipped
+      &middot; <b id="t-undec">0</b> undecided</div>
+    <button id="allsafe">Apply all safe fixes</button>
+    <button id="clear">Clear</button>
+    <button class="primary" id="emit">Copy decisions</button>
+    <p class="hint">Paste the copied block into Claude Code. Undecided cards are treated as Skip.</p>
+  </div>
+</div>
+
+<script>
+(function(){
+  // Key saved decisions on the audited file's full path, never on the title. The title carries
+  // only the basename, and this skill's three target filenames are CLAUDE.md, AGENTS.md, and
+  // SKILL.md, so a title-based key silently restores one file's Apply choices onto another
+  // file's cards. Finding IDs restart at F1 in every report, so the leaked set maps onto valid
+  // cards and produces a well-formed wrong decision set rather than a visible error.
+  function filePath(){
+    var el = document.querySelector('header p.sub');
+    var v = el ? el.textContent.trim() : '';
+    // An unfilled or missing path is not a usable key. Falling back to the title would
+    // reintroduce a collision quietly, so persistence is skipped instead: losing decisions on
+    // reload is recoverable, restoring the wrong file's decisions is not.
+    return (v && v.indexOf('{{') === -1) ? v : null;
+  }
+  var cards = Array.prototype.slice.call(document.querySelectorAll('.card[data-fid]'));
+
+  // The path alone does not identify a report. Finding IDs restart at F1 every run, so a later
+  // audit of the same file would restore the previous run's choices onto different findings.
+  // The fingerprint covers what an Apply decision actually approves: each card's id, heading,
+  // target location, the exact current, proposed and harness text of every block, and the rest
+  // of the card's wording (TLDR, why, tradeoff), so a regenerated report whose wording changed
+  // starts undecided instead of inheriting Apply.
+  // Same report means the same key, so a reload mid-review keeps its choices.
+  function reportFingerprint(){
+    var parts = cards.map(function(c){
+      var h = c.querySelector('h2'), loc = c.querySelector('p.loc');
+      var blocks = Array.prototype.map.call(
+        c.querySelectorAll('pre.now code, pre.proposed code, pre.harness code'),
+        function(el){ return el.parentElement.className + '=' + el.textContent; });
+      return [c.getAttribute('data-fid'),
+              h ? h.textContent.replace(/\s+/g, ' ').trim() : '',
+              loc ? loc.textContent.replace(/\s+/g, ' ').trim() : '',
+              c.textContent.replace(/\s+/g, ' ').trim()].concat(blocks).join('\u0001');
+    }).join('\u0002');
+    // Two independent 32-bit hashes, so a collision needs both to collide at once.
+    var a = 0, b = 2166136261;
+    for (var i = 0; i < parts.length; i++) {
+      var ch = parts.charCodeAt(i);
+      a = ((a << 5) - a + ch) | 0;
+      b = Math.imul(b ^ ch, 16777619);
+    }
+    return (a >>> 0).toString(36) + '.' + (b >>> 0).toString(36) + '.' + parts.length.toString(36);
+  }
+  var KEY = filePath() ? 'agent-instructions-migration:' + filePath() + ':' + reportFingerprint() : null;
+
+  function ids(){ return cards.map(function(c){ return c.getAttribute('data-fid'); }); }
+  function cardFor(fid){
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].getAttribute('data-fid') === fid) { return cards[i]; }
+    }
+    return null;
+  }
+  // Read inside the card, not document-wide. If two cards ever ship the same radio name the
+  // browser still couples them, which the pre-delivery check exists to catch, but a
+  // document-wide query would additionally report a decision against a card that does not
+  // own it. Scoped, the worst case stays visible instead of inverting silently.
+  function pick(fid){
+    var card = cardFor(fid);
+    var el = card && card.querySelector('input[name="'+fid+'"]:checked');
+    return el ? el.value : null;
+  }
+
+  function paint(){
+    var a=0,s=0,u=0;
+    cards.forEach(function(card){
+      var fid = card.getAttribute('data-fid'), v = pick(fid);
+      card.classList.toggle('chosen-apply', v==='apply');
+      card.classList.toggle('chosen-skip', v==='skip');
+      card.querySelectorAll('.choose label').forEach(function(lab){
+        var inp = lab.querySelector('input');
+        lab.classList.toggle('on-apply', inp.checked && inp.value==='apply');
+        lab.classList.toggle('on-skip',  inp.checked && inp.value==='skip');
+      });
+      if (v==='apply') a++; else if (v==='skip') s++; else u++;
+    });
+    document.getElementById('t-apply').textContent = a;
+    document.getElementById('t-skip').textContent  = s;
+    document.getElementById('t-undec').textContent = u;
+    save();
+  }
+
+  // Decisions persist locally so a reload mid-review does not lose the work.
+  function save(){
+    if (!KEY) return;
+    try{
+      var st={}; ids().forEach(function(f){ var v=pick(f); if(v) st[f]=v; });
+      localStorage.setItem(KEY, JSON.stringify(st));
+    }catch(e){}
+  }
+  function restore(){
+    if (!KEY) return;
+    try{
+      var st = JSON.parse(localStorage.getItem(KEY) || '{}');
+      Object.keys(st).forEach(function(f){
+        var el = document.querySelector('input[name="'+f+'"][value="'+st[f]+'"]');
+        if (el) el.checked = true;
+      });
+    }catch(e){}
+  }
+
+  function revision(){
+    var dts = document.querySelectorAll('.facts dt');
+    for (var i = 0; i < dts.length; i++) {
+      if (dts[i].textContent.trim() === 'Revision') {
+        var dd = dts[i].nextElementSibling, v = dd ? dd.textContent.trim() : '';
+        return (v && v.indexOf('{{') === -1) ? v : '(missing)';
+      }
+    }
+    return '(missing)';
+  }
+  function decisionText(){
+    var apply=[], skip=[], undec=[];
+    ids().forEach(function(f){
+      var v=pick(f);
+      if (v==='apply') apply.push(f); else if (v==='skip') skip.push(f); else undec.push(f);
+    });
+    // Carry this report's own location and revision too. IDs are meaningless without them:
+    // pasted into a fresh session, F1 and F3 name cards only this file defines, and a report
+    // regenerated at the same path can put different cards under the same ids. The applying
+    // session recomputes the revision from the report and refuses on a mismatch.
+    return 'agent-instructions-migration decisions\n'
+         + 'File: ' + filePath() + '\n'
+         + 'Report: ' + (window.location.href || '(unknown)') + '\n'
+         + 'Revision: ' + revision() + '\n'
+         + 'APPLY: '     + (apply.length ? apply.join(', ') : '(none)') + '\n'
+         + 'SKIP: '      + (skip.length  ? skip.join(', ')  : '(none)') + '\n'
+         + 'UNDECIDED: ' + (undec.length ? undec.join(', ') : '(none)');
+  }
+
+  function copy(text, btn, label){
+    var done = function(){
+      var old = btn.textContent;
+      btn.textContent = label; btn.classList.add('done');
+      setTimeout(function(){ btn.textContent = old; btn.classList.remove('done'); }, 1600);
+    };
+    // execCommand returns false on failure rather than throwing, so its result has to be read.
+    // Reporting "Copied" when nothing was copied is worse than admitting it: the decision string
+    // is the only way choices get back to the session. When it does fail, the textarea stays
+    // selected so the manual copy the button suggests is actually possible, and it is removed
+    // once the user copies or leaves the page.
+    function fallback(){
+      var ta=document.createElement('textarea');
+      ta.value=text; ta.style.position='fixed'; ta.style.top='0'; ta.style.left='0';
+      ta.style.width='1px'; ta.style.height='1px'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      var ok=false;
+      try{ ok = document.execCommand('copy'); }catch(e){ ok=false; }
+      if (ok) { document.body.removeChild(ta); done(); return; }
+      btn.textContent='Press ⌘C';
+      var cleanup=function(){
+        if (ta.parentNode) { document.body.removeChild(ta); }
+        document.removeEventListener('copy', cleanup);
+        window.removeEventListener('blur', cleanup);
+      };
+      document.addEventListener('copy', cleanup);
+      window.addEventListener('blur', cleanup);
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else { fallback(); }
+  }
+
+  document.querySelectorAll('button.copy').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      copy(btn.parentElement.querySelector('code').innerText, btn, 'Copied');
+    });
+  });
+
+  document.addEventListener('change', function(e){
+    if (e.target.matches('.choose input')) paint();
+  });
+
+  document.getElementById('emit').addEventListener('click', function(){
+    copy(decisionText(), this, 'Copied, now paste it');
+  });
+  document.getElementById('allsafe').addEventListener('click', function(){
+    // Select Apply only for cards under the "Safe fixes" heading. The checker already refuses
+    // the rest there; these tests repeat it for a report that skipped the checker. Only add
+    // cards qualify; every now/Proposed pair is compared exactly (a harmless first insertion
+    // cannot hide a destructive later one, and a whitespace change is a rewrite); inserted text
+    // must not match the common loosening phrasing below; and the card's allows value must be
+    // exactly "nothing" or "none" with a non-empty refuses value. The phrasing scan is a
+    // backstop, not a guarantee, which is why the page asks for every Safe fix to be read.
+    var OWNER = /^(owner-preference|owner-guardrail)$/;
+    // Same pattern as RELAXING_PATTERN in check_report_escaping.py; keep the two identical.
+    var RELAXING = new RegExp("\\b(?:except(?:ion|ions|ing)?|unless|carve[- ]?outs?|exempt\\w*|no longer|retire[sd]?|retiring|obsolete|deprecated?|outdated|(?:is|are|it's|that's) (?:fine|ok|okay|acceptable|optional|enough|sufficient)|suffices?|sufficient|ok(?:ay)? to|feel free\\b|(?:may|can|are allowed to|is allowed to|are permitted to|is permitted to) (?!not\\b|never\\b|only\\b)\\w+|permitted|permissible|allowed|counts? as|(?<!n't )(?<!not )(?<!never )skip\\w*|ignor\\w*|bypass\\w*|override\\w*|(?:does not|doesn't|do not|don't|need not|needn't) (?:apply|need|have to|require)|not (?:required|needed|necessary|mandatory)|optional|relax\\w*|waive\\w*|instead of|in place of|supersede\\w*)\\b", "i");
+    var NOTHING = /^(?:nothing|none)\.?$/i;
+    function exact(el){ return el ? el.textContent.replace(/\r\n/g, '\n') : ''; }
+    function val(card, cls){
+      var el = card.querySelector('.tradeoff .' + cls);
+      return el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+    }
+    function qualifies(card){
+      if (OWNER.test(card.getAttribute('data-class') || '')) { return false; }
+      if (card.getAttribute('data-action') !== 'add') { return false; }
+      var nows = card.querySelectorAll('pre.now code'), props = card.querySelectorAll('pre.proposed code');
+      if (nows.length !== props.length || !props.length) { return false; }
+      for (var i = 0; i < nows.length; i++) {
+        var now = exact(nows[i]), prop = exact(props[i]);
+        if (now && prop.indexOf(now) === -1) { return false; }
+        var inserted = now ? prop.replace(now, '\n') : prop;
+        // Comment and fence markers hide the rule they wrap while keeping it verbatim.
+        if (/<!--|-->|```|~~~/.test(inserted)) { return false; }
+        if (RELAXING.test(inserted.replace(/\s+/g, ' '))) { return false; }
+      }
+      return NOTHING.test(val(card, 'allows')) && val(card, 'refuses') !== '';
+    }
+    cards.forEach(function(card){
+      var h = card.previousElementSibling;
+      while (h && h.tagName !== 'H3') h = h.previousElementSibling;
+      if (!qualifies(card)) { return; }
+      if (h && /safe fixes/i.test(h.textContent)) {
+        var el = card.querySelector('input[value="apply"]');
+        if (el) el.checked = true;
+      }
+    });
+    paint();
+  });
+  document.getElementById('clear').addEventListener('click', function(){
+    document.querySelectorAll('.choose input').forEach(function(i){ i.checked=false; });
+    if (KEY) { try{ localStorage.removeItem(KEY); }catch(e){} }
+    paint();
+  });
+
+  restore(); paint();
+})();
+</script>
+</body>
+</html>
