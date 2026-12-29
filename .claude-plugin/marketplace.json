@@ -63,7 +63,8 @@
         "./skills/engineering/agent-instructions-migration",
         "./skills/engineering/derive-invariants",
         "./skills/engineering/feature-elevator-pitch",
-        "./skills/engineering/process-runbook"
+        "./skills/engineering/process-runbook",
+        "./skills/engineering/xcode-cache-prune"
       ]
     },
     {
